@@ -2,20 +2,14 @@ import React, { useState, useEffect } from 'react';
 import {
   Key,
   ShieldCheck,
-  Send,
   Copy,
   Check,
   Code,
   Terminal,
-  Zap,
-  Smartphone,
-  CheckCircle2,
-  AlertCircle,
-  RefreshCw,
-  Lock,
   Plus,
   Trash2,
   FolderGit2,
+  CheckCircle2,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { Modal } from '../components/Modal';
@@ -31,11 +25,6 @@ interface ClientApiKeyItem {
 }
 
 export const ClientAuthenticationView: React.FC = () => {
-  const [phone, setPhone] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<any>(null);
-  const [error, setError] = useState('');
   const [activeCodeTab, setActiveCodeTab] = useState<'express' | 'js' | 'curl' | 'python' | 'php'>('express');
   const [copiedKeyId, setCopiedKeyId] = useState<number | string | null>(null);
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
@@ -117,30 +106,6 @@ export const ClientAuthenticationView: React.FC = () => {
     }
   };
 
-  const handleSendTestOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!phone.trim()) {
-      setError('Please enter a valid customer WhatsApp phone number.');
-      return;
-    }
-    setSending(true);
-    setError('');
-    setResult(null);
-
-    try {
-      const res = await api.sendExternalOtp({
-        phone: phone.trim(),
-        otp: otpCode.trim() || undefined,
-        template_name: selectedKey?.template_name || undefined,
-      });
-      setResult(res);
-    } catch (err: any) {
-      setError(err.message || 'Failed to dispatch WhatsApp OTP. Check phone number and wallet balance.');
-    } finally {
-      setSending(false);
-    }
-  };
-
   const copyToClipboard = (text: string, type: 'key' | 'endpoint' | 'code', keyId?: number | string) => {
     navigator.clipboard.writeText(text);
     if (type === 'key') {
@@ -156,8 +121,8 @@ export const ClientAuthenticationView: React.FC = () => {
   };
 
   const getCodeSnippet = () => {
-    const cleanPhone = phone ? phone.replace(/[^0-9]/g, '') : '919876543210';
-    const sampleOtp = otpCode || '482910';
+    const cleanPhone = '919876543210';
+    const sampleOtp = '482910';
 
     switch (activeCodeTab) {
       case 'express':
@@ -261,94 +226,62 @@ def send_whatsapp_otp(phone_number, otp_code):
     response = requests.post(url, json=payload, headers=headers)
     return response.json()
 
-# Usage Example for ${currentProjectName}:
+# Usage Example:
 res = send_whatsapp_otp("${cleanPhone}", "${sampleOtp}")
 print(res)`;
 
       case 'php':
         return `<?php
-// PHP cURL Integration for ${currentProjectName}
-$curl = curl_init();
-
+// PHP cURL Integration (${currentProjectName})
+$ch = curl_init("${apiEndpoint}");
 $payload = json_encode([
     "phone" => "${cleanPhone}",
     "otp" => "${sampleOtp}"
 ]);
 
-curl_setopt_array($curl, [
-    CURLOPT_URL => "${apiEndpoint}",
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST => true,
-    CURLOPT_POSTFIELDS => $payload,
-    CURLOPT_HTTPHEADER => [
-        "Content-Type: application/json",
-        "X-API-KEY": "${currentKeyString}"
-    ],
+curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "Content-Type: application/json",
+    "X-API-KEY: ${currentKeyString}"
 ]);
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 
-$response = curl_exec($curl);
-curl_close($curl);
-echo $response;
+$result = curl_exec($ch);
+curl_close($ch);
+echo $result;
 ?>`;
     }
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto pb-12">
       {/* Top Banner */}
-      <div className="bg-gradient-to-r from-emerald-950 via-[#075E54] to-teal-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute -right-10 -bottom-10 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div>
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 text-xs font-semibold uppercase tracking-wider mb-3">
-              <ShieldCheck className="w-4 h-4 text-emerald-300" />
-              <span>Developer API Hub</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center">
-              WhatsApp Authentication (OTP) API
-            </h1>
-            <p className="text-sm text-emerald-100/80 mt-2 max-w-2xl leading-relaxed">
-              Create Project API Keys to dispatch instant WhatsApp OTP verification codes with official one-tap Copy Code buttons directly to your users.
-            </p>
+      <div className="bg-gradient-to-r from-[#064E3B] via-[#075E54] to-[#128C7E] rounded-3xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="relative z-10 max-w-xl">
+          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 text-emerald-200 text-xs font-semibold mb-3 border border-white/10">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Developer API Hub</span>
           </div>
-
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-            <button
-              onClick={() => {
-                setModalError('');
-                setProjectName('');
-                setCreatedKeyData(null);
-                setModalOpen(true);
-              }}
-              className="inline-flex items-center px-4 py-3 bg-[#25D366] hover:bg-[#20bd5a] text-slate-900 rounded-2xl text-xs font-black shadow-lg transition-all active:scale-95 space-x-2"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Generate Project API Key</span>
-            </button>
-          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+            WhatsApp Authentication (OTP) API
+          </h1>
+          <p className="text-emerald-100/90 text-xs sm:text-sm mt-1.5 leading-relaxed">
+            Create Project API Keys to dispatch instant WhatsApp OTP verification codes with official one-tap Copy Code buttons directly to your users.
+          </p>
         </div>
-      </div>
 
-      {/* Info Badge: Dispatched via Bit Byte Verified Gateway */}
-      <div className="bg-emerald-50 border border-emerald-200/70 rounded-2xl p-4 flex items-center justify-between text-xs text-emerald-900">
-        <div className="flex items-center space-x-3">
-          <div className="w-8 h-8 rounded-xl bg-emerald-100 flex items-center justify-center text-[#075E54] shrink-0">
-            <Smartphone className="w-4.5 h-4.5" />
-          </div>
-          <div>
-            <span className="font-bold">Verified High-Speed Gateway: </span>
-            <span className="text-emerald-800">
-              Bit Byte Technologies (<strong className="font-mono">+91 99444 95366</strong>)
-            </span>
-            <p className="text-[11px] text-emerald-700/80 mt-0.5">
-              Your project OTPs route through our Meta-verified official gateway with guaranteed ~2-second delivery and high delivery rates.
-            </p>
-          </div>
-        </div>
-        <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-          <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-emerald-600" />
-          VERIFIED
-        </span>
+        <button
+          onClick={() => {
+            setModalError('');
+            setProjectName('');
+            setCreatedKeyData(null);
+            setModalOpen(true);
+          }}
+          className="relative z-10 inline-flex items-center justify-center space-x-2 px-5 py-3 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-emerald-950 font-bold text-xs shadow-md transition-all active:scale-[0.98] shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Generate Project API Key</span>
+        </button>
       </div>
 
       {/* Project API Keys Table */}
@@ -471,231 +404,82 @@ echo $response;
         )}
       </div>
 
-      {/* Grid: Live Test Console & Developer API Hub */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Live Test Console (5 cols) */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Mobile Preview */}
-          <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div className="flex items-center space-x-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center text-[#075E54]">
-                  <Lock className="w-4.5 h-4.5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-gray-900">OTP Client Preview</h3>
-                  <p className="text-xs text-gray-400">Zero-friction template format</p>
-                </div>
-              </div>
-              <span className="font-bold text-emerald-800 text-xs">
-                {currentProjectName}
-              </span>
+      {/* Developer Integration Hub - Full Width Clean Layout */}
+      <div className="space-y-6">
+        {/* Endpoint Box */}
+        <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <Code className="w-4 h-4 text-[#075E54]" />
+              <h3 className="text-sm font-bold text-gray-900">API Endpoint URL</h3>
             </div>
-
-            <div className="p-4 rounded-2xl bg-[#EFEAE2] border border-[#d1c7bc] text-gray-800 text-xs shadow-inner space-y-2 relative font-sans">
-              <div className="bg-white rounded-xl p-3 shadow-xs space-y-1.5 border border-black/5">
-                <p className="font-semibold text-gray-900 text-xs leading-relaxed">
-                  <span className="font-mono font-bold text-[#075E54] bg-emerald-50 px-1 py-0.5 rounded">
-                    {otpCode || '482910'}
-                  </span>{' '}
-                  is your verification code. For your security, do not share this code.
-                </p>
-                <p className="text-[10px] text-gray-400">This code expires in 10 minutes.</p>
-                <div className="pt-2 border-t border-gray-100">
-                  <div className="w-full py-1.5 bg-gray-50 hover:bg-gray-100 rounded-lg text-center text-[#075E54] font-bold text-xs flex items-center justify-center space-x-1.5 border border-gray-200">
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Code</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <span className="text-xs text-gray-400 font-mono">POST</span>
           </div>
 
-          {/* Test OTP Dispatcher */}
-          <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
-            <div>
-              <h3 className="text-base font-bold text-gray-900 flex items-center">
-                <Zap className="w-4.5 h-4.5 text-[#075E54] mr-2" />
-                Live Test Console
-              </h3>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Test OTP dispatch using Project: <strong>{currentProjectName}</strong>.
-              </p>
+          <div className="flex items-center space-x-2">
+            <div className="flex-1 px-3.5 py-2.5 bg-gray-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto select-all">
+              <span className="text-emerald-300 font-bold mr-2">POST</span>
+              {apiEndpoint}
             </div>
-
-            {error && (
-              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-100 text-rose-700 text-xs flex items-start space-x-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            {result && (
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-900 text-xs space-y-2">
-                <div className="flex items-center text-emerald-800 font-bold">
-                  <CheckCircle2 className="w-4 h-4 mr-1.5 text-emerald-600" />
-                  <span>OTP Delivered to {result.phone_number}!</span>
-                </div>
-                <div className="font-mono text-[11px] text-emerald-700 space-y-1">
-                  <div>• Dispatched Code: <strong>{result.otp_code}</strong></div>
-                  <div>• Meta WAMID: <span className="break-all">{result.wamid}</span></div>
-                  <div>• Gateway: Bit Byte Technologies (+91 99444 95366)</div>
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={handleSendTestOtp} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                  Customer WhatsApp Number *
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400 font-mono text-xs">
-                    +91
-                  </div>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="9876543210"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full pl-12 pr-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:border-emerald-500 font-mono text-xs transition-colors"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                  OTP Code (Optional — Auto-Generates 6 Digits)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. 482910"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:border-emerald-500 font-mono text-xs transition-colors"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={sending}
-                className="w-full py-3 bg-[#075E54] hover:bg-[#064E3B] text-white rounded-xl font-bold text-xs shadow-md transition-all active:scale-[0.99] flex items-center justify-center space-x-2 disabled:opacity-50"
-              >
-                {sending ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Dispatching OTP via Meta...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" />
-                    <span>Send Live WhatsApp OTP</span>
-                  </>
-                )}
-              </button>
-            </form>
+            <button
+              type="button"
+              onClick={() => copyToClipboard(apiEndpoint, 'endpoint')}
+              className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition-colors shrink-0 flex items-center space-x-1.5 text-xs font-semibold"
+            >
+              {copiedEndpoint ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+              <span>{copiedEndpoint ? 'Copied' : 'Copy'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Right Column: Developer Integration Hub (7 cols) */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* API Credentials Box */}
-          <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
-            <div>
-              <h3 className="text-base font-bold text-gray-900 flex items-center">
-                <Code className="w-4.5 h-4.5 text-[#075E54] mr-2" />
-                Integration Credentials ({currentProjectName})
-              </h3>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Use the endpoint & credentials below in your backend server.
-              </p>
-            </div>
-
-            {/* Endpoint */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
-                API Endpoint URL
-              </label>
-              <div className="flex items-center space-x-2">
-                <div className="flex-1 px-3.5 py-2.5 bg-gray-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto select-all">
-                  <span className="text-emerald-300 font-bold mr-2">POST</span>
-                  {apiEndpoint}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(apiEndpoint, 'endpoint')}
-                  className="px-3 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition-colors shrink-0 flex items-center space-x-1 text-xs font-semibold"
-                >
-                  {copiedEndpoint ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                  <span>{copiedEndpoint ? 'Copied' : 'Copy'}</span>
-                </button>
+        {/* Code Snippets Box with Tabs */}
+        <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-gray-100">
+            <div className="flex items-center space-x-2">
+              <Terminal className="w-4.5 h-4.5 text-[#075E54]" />
+              <div>
+                <h4 className="text-sm font-bold text-gray-900">
+                  Customized Integration Snippets ({currentProjectName})
+                </h4>
+                <p className="text-xs text-gray-400">
+                  Ready-to-use backend code for your active project. Copy into your application.
+                </p>
               </div>
             </div>
 
-            {/* API Key */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
-                Project Secret Key (X-API-KEY) — {currentProjectName}
-              </label>
-              <div className="flex items-center space-x-2">
-                <div className="flex-1 px-3.5 py-2.5 bg-gray-900 text-gray-200 font-mono text-xs rounded-xl overflow-x-auto select-all">
-                  {currentKeyString}
-                </div>
+            {/* Language Tabs */}
+            <div className="flex items-center space-x-1 bg-gray-100 p-1 rounded-xl shrink-0">
+              {(['express', 'js', 'curl', 'python', 'php'] as const).map((tab) => (
                 <button
+                  key={tab}
                   type="button"
-                  onClick={() => copyToClipboard(currentKeyString, 'key', 'active')}
-                  className="px-3 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition-colors shrink-0 flex items-center space-x-1 text-xs font-semibold"
+                  onClick={() => setActiveCodeTab(tab)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    activeCodeTab === tab
+                      ? 'bg-[#075E54] text-white shadow-xs'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
                 >
-                  {copiedKeyId === 'active' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                  <span>{copiedKeyId === 'active' ? 'Copied' : 'Copy'}</span>
+                  {tab === 'express' ? 'Express.js' : tab === 'js' ? 'Node Fetch' : tab === 'curl' ? 'cURL' : tab.toUpperCase()}
                 </button>
-              </div>
+              ))}
             </div>
           </div>
 
-          {/* Code Snippets Box with Tabs */}
-          <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-gray-100">
-              <div className="flex items-center space-x-2">
-                <Terminal className="w-4.5 h-4.5 text-[#075E54]" />
-                <h4 className="text-sm font-bold text-gray-900">Customized Code Snippets</h4>
-              </div>
+          {/* Code Block Container */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => copyToClipboard(getCodeSnippet(), 'code')}
+              className="absolute top-3 right-3 px-2.5 py-1.5 rounded-lg bg-gray-800/80 hover:bg-gray-700 text-gray-200 text-[11px] font-semibold flex items-center space-x-1.5 transition-colors border border-gray-700 backdrop-blur-sm z-10"
+            >
+              {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedCode ? 'Copied Code' : 'Copy Snippet'}</span>
+            </button>
 
-              {/* Language Tabs */}
-              <div className="flex items-center space-x-1 bg-gray-100 p-1 rounded-xl">
-                {(['express', 'js', 'curl', 'python', 'php'] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setActiveCodeTab(tab)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      activeCodeTab === tab
-                        ? 'bg-[#075E54] text-white shadow-xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    {tab === 'express' ? 'Express.js' : tab === 'js' ? 'Node Fetch' : tab === 'curl' ? 'cURL' : tab.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Code Block Container */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => copyToClipboard(getCodeSnippet(), 'code')}
-                className="absolute top-3 right-3 px-2.5 py-1.5 rounded-lg bg-gray-800/80 hover:bg-gray-700 text-gray-200 text-[11px] font-semibold flex items-center space-x-1.5 transition-colors border border-gray-700 backdrop-blur-sm z-10"
-              >
-                {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedCode ? 'Copied Code' : 'Copy Snippet'}</span>
-              </button>
-
-              <pre className="p-4 sm:p-5 bg-gray-950 text-emerald-400 rounded-2xl font-mono text-xs overflow-x-auto leading-relaxed border border-gray-800 shadow-inner">
-                <code>{getCodeSnippet()}</code>
-              </pre>
-            </div>
+            <pre className="p-4 sm:p-5 bg-gray-950 text-emerald-400 rounded-2xl font-mono text-xs overflow-x-auto leading-relaxed border border-gray-800 shadow-inner">
+              <code>{getCodeSnippet()}</code>
+            </pre>
           </div>
         </div>
       </div>
@@ -753,62 +537,42 @@ echo $response;
         ) : (
           <form onSubmit={handleGenerateKey} className="space-y-4 text-xs">
             {modalError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-100 text-rose-700 text-xs">
                 {modalError}
               </div>
             )}
 
             <div>
-              <label className="block font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                Project / App Name *
+              <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+                Project / Application Name *
               </label>
               <input
                 type="text"
                 required
-                placeholder="e.g. My Website, Fitness App, Store Portal"
+                placeholder="e.g. SPSG Store, Vino Fitness, My Web App"
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 font-medium"
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:border-emerald-500 text-xs font-semibold"
               />
-              <p className="text-[11px] text-gray-400 mt-1">
-                Enter your application or website name where you want to send WhatsApp OTPs.
+              <p className="text-[10px] text-gray-400 mt-1">
+                Enter your website, app, or business branch name for this API key.
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-100 space-y-1.5 text-[11px]">
-              <div className="font-semibold text-gray-800 flex items-center">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 mr-1.5" />
-                <span>Zero-Friction Authentication Mapping</span>
-              </div>
-              <p className="text-gray-500 leading-relaxed">
-                This project will automatically map to an official Meta-approved OTP template with an interactive <strong>[ Copy Code ]</strong> button.
-              </p>
-            </div>
-
-            <div className="pt-2 flex justify-end space-x-2">
+            <div className="pt-3 border-t border-gray-100 flex items-center justify-end space-x-2">
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="px-4 py-2.5 border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50 font-semibold"
+                className="px-4 py-2 rounded-xl text-gray-600 hover:bg-gray-100 font-semibold"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={generating}
-                className="px-5 py-2.5 bg-[#075E54] hover:bg-[#064E3B] text-white rounded-xl font-bold shadow-sm disabled:opacity-50 flex items-center space-x-1.5"
+                className="px-5 py-2 rounded-xl bg-[#075E54] hover:bg-[#064E3B] text-white font-bold disabled:opacity-50 flex items-center space-x-1.5"
               >
-                {generating ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Generating Key...</span>
-                  </>
-                ) : (
-                  <>
-                    <Key className="w-4 h-4" />
-                    <span>Create Project Key</span>
-                  </>
-                )}
+                {generating ? <span>Generating...</span> : <span>Generate Key</span>}
               </button>
             </div>
           </form>
