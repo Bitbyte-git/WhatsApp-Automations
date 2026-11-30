@@ -321,16 +321,27 @@ class CampaignViewSet(viewsets.ModelViewSet):
             buttons = data.get('buttons', [])
             footer_text = data.get('footer_text', 'BitByte WhatsApp Engine')
             image_url = str(data.get('image_url', '') or data.get('media_url', '')).strip()
+            template_id = data.get('template_id')
 
-            if not message_body:
-                return Response({'error': 'Message content is required.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not message_body and template_id:
+                tpl = MessageTemplate.objects.filter(id=template_id).first()
+                if tpl:
+                    message_body = tpl.body_text
+
+            if not message_body and message_category != 'SERVICE':
+                message_body = 'WhatsApp Template Broadcast'
 
             # Determine recipient list
             recipients_list = []
-            if recipient_type == 'TEST':
-                if not target_number:
-                    return Response({'error': 'Please provide a valid test phone number.'}, status=status.HTTP_400_BAD_REQUEST)
-                recipients_list = [target_number]
+            if recipient_type in ['TEST', 'DIRECT', 'SPECIFIC_NUMBERS']:
+                if not target_number and not target_numbers:
+                    return Response({'error': 'Please provide a valid phone number.'}, status=status.HTTP_400_BAD_REQUEST)
+                if isinstance(target_numbers, list) and len(target_numbers) > 1:
+                    recipients_list = [str(n).strip() for n in target_numbers if str(n).strip()]
+                elif target_number:
+                    recipients_list = [target_number]
+                elif target_numbers:
+                    recipients_list = [str(target_numbers[0]).strip()]
             else:
                 if isinstance(target_numbers, list) and target_numbers:
                     recipients_list = [str(n).strip() for n in target_numbers if str(n).strip()]
@@ -353,7 +364,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 }, status=status.HTTP_400_BAD_REQUEST)
 
             # Platform Superadmin has direct unlimited gateway access
-            is_free_test = (recipient_type == 'TEST' and len(recipients_list) == 1) or user.is_superadmin
+            is_exempt_from_billing = user.is_superadmin
             
             # Clean Official Meta WhatsApp Cloud API India (IN) Rates
             if message_category == 'SERVICE':
@@ -374,10 +385,10 @@ class CampaignViewSet(viewsets.ModelViewSet):
             else:
                 rate_per_msg = Decimal('0.86')  # MARKETING
                 
-            required_funds = Decimal('0.00') if is_free_test else (rate_per_msg * len(recipients_list))
+            required_funds = Decimal('0.00') if is_exempt_from_billing else (rate_per_msg * len(recipients_list))
 
             wallet, _ = Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
-            if not is_free_test and wallet.balance < required_funds:
+            if not is_exempt_from_billing and wallet.balance < required_funds:
                 return Response({
                     'error': f'Insufficient wallet balance. Required: ₹{required_funds}, Available: ₹{wallet.balance}. Please recharge wallet.',
                     'required_funds': str(required_funds),
@@ -462,7 +473,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                     }
                 )
 
-            campaign_name = f"{service_name} {'Free Test' if is_free_test else 'Blast'} - {timezone.now().strftime('%d %b %H:%M')}"
+            campaign_name = f"{template.name if template else service_name} - {timezone.now().strftime('%d %b %H:%M')}"
             campaign = Campaign.objects.create(
                 client=client,
                 whatsapp_account=account,

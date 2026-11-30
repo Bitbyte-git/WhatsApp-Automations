@@ -76,8 +76,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     setServiceType(initialCategory);
   }, [initialCategory]);
 
-  // Target Mode: 'ALL' | 'CUSTOM_COUNT' | 'TEST'
-  const [deliveryMode, setDeliveryMode] = useState<'ALL' | 'CUSTOM_COUNT' | 'TEST'>('TEST');
+  // Target Mode: 'ALL' | 'CUSTOM_COUNT' | 'SPECIFIC_NUMBERS'
+  const [deliveryMode, setDeliveryMode] = useState<'ALL' | 'CUSTOM_COUNT' | 'SPECIFIC_NUMBERS'>('SPECIFIC_NUMBERS');
   const [customSendCount, setCustomSendCount] = useState<number>(100);
   const [testPhoneNumber, setTestPhoneNumber] = useState('');
   const [customAudienceText, setCustomAudienceText] = useState('');
@@ -218,7 +218,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         return;
       }
 
-      setDeliveryMode('TEST');
+      setDeliveryMode('SPECIFIC_NUMBERS');
       setTestPhoneNumber(list.join(', '));
       setExcelSummary(`${list.length} unique numbers loaded from "${file.name}"`);
     } catch {
@@ -251,9 +251,20 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     }
 
     const missingVars = uniqueVars.filter((v) => !templateVariables[v] || !templateVariables[v].trim());
-    if (serviceType !== 'SERVICE' && selectedTemplate && missingVars.length > 0 && deliveryMode === 'TEST') {
-      setAlertError(`Please fill in value for variable {{${missingVars[0]}}} before sending test.`);
+    if (serviceType !== 'SERVICE' && selectedTemplate && missingVars.length > 0) {
+      setAlertError(`Please fill in value for variable {{${missingVars[0]}}} before sending.`);
       return;
+    }
+
+    if (deliveryMode === 'SPECIFIC_NUMBERS') {
+      const parsed = testPhoneNumber
+        .split(/[\n,\s]+/)
+        .map((n) => n.trim().replace(/[^0-9+]/g, ''))
+        .filter((n) => n.length >= 10);
+      if (parsed.length === 0) {
+        setAlertError('Please enter at least one valid 10-digit WhatsApp phone number.');
+        return;
+      }
     }
 
     setAlertSuccess('');
@@ -269,13 +280,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         .map((n) => n.trim().replace(/[^0-9+]/g, ''))
         .filter((n) => n.length >= 10);
 
-      if (deliveryMode === 'TEST') {
-        if (parsedSpecificNumbers.length > 1) {
-          recipientType = 'AUDIENCE';
-          audienceNumbers = parsedSpecificNumbers;
-        } else {
-          recipientType = 'TEST';
-        }
+      if (deliveryMode === 'SPECIFIC_NUMBERS') {
+        recipientType = 'SPECIFIC_NUMBERS';
+        audienceNumbers = parsedSpecificNumbers;
       } else if (deliveryMode === 'ALL') {
         recipientType = 'AUDIENCE';
         if (contacts.length > 0) {
@@ -331,7 +338,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       if (res?.success) {
         const count = res.sent_count || 1;
         const successMsg =
-          deliveryMode === 'TEST' && count === 1
+          deliveryMode === 'SPECIFIC_NUMBERS' && count === 1
             ? `Message delivered to +91 ${testPhoneNumber}!`
             : `Broadcast successfully delivered to ${count} recipient(s)!`;
         setAlertSuccess(successMsg);
@@ -666,18 +673,22 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                       <Sparkles className="w-3.5 h-3.5 text-[#075E54]" />
                       <span>Template Variables ({uniqueVars.length} Required Placeholders)</span>
                     </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3">
                       {uniqueVars.map((vNum) => (
-                        <div key={vNum} className="space-y-1">
-                          <label className="text-[11px] font-bold text-slate-700">
-                            Variable &#123;&#123;{vNum}&#125;&#125; Value *
-                          </label>
-                          <input
-                            type="text"
+                        <div key={vNum} className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                              <span>Variable &#123;&#123;{vNum}&#125;&#125; Content / Value</span>
+                              <span className="text-rose-500">*</span>
+                            </label>
+                            <span className="text-[10px] text-slate-400 font-medium">Supports long text & messages</span>
+                          </div>
+                          <textarea
+                            rows={3}
                             value={templateVariables[vNum] || ''}
                             onChange={(e) => setTemplateVariables({ ...templateVariables, [vNum]: e.target.value })}
-                            placeholder={`Value for {{${vNum}}} (e.g. ${vNum === '1' ? 'Customer Name' : vNum === '2' ? 'Order #BB-1042' : '₹499'})`}
-                            className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#075E54]"
+                            placeholder={`Type your message or value for {{${vNum}}} (e.g. ${vNum === '1' ? 'Customer Name or custom message text' : vNum === '2' ? 'Offer details / Order summary' : 'Additional text'})...`}
+                            className="w-full px-3.5 py-2.5 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54] focus:ring-2 focus:ring-[#075E54]/15 resize-y leading-relaxed shadow-sm transition-all placeholder:text-slate-400"
                           />
                         </div>
                       ))}
@@ -1010,19 +1021,19 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
 
               <button
                 type="button"
-                onClick={() => setDeliveryMode('TEST')}
+                onClick={() => setDeliveryMode('SPECIFIC_NUMBERS')}
                 className={`p-3 rounded-xl border text-left transition-all ${
-                  deliveryMode === 'TEST'
+                  deliveryMode === 'SPECIFIC_NUMBERS'
                     ? 'border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500'
                     : 'border-slate-200 bg-white hover:bg-slate-50'
                 }`}
               >
                 <p className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
                   <Smartphone className="w-3.5 h-3.5 text-[#075E54]" />
-                  <span>{user?.role === 'SUPERADMIN' ? 'Specific Number(s)' : 'Single Test'}</span>
+                  <span>Specific Number(s)</span>
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  {user?.role === 'SUPERADMIN' ? '1 or 10+ numbers / Excel' : 'Test on own phone'}
+                  1 or 10+ numbers / Excel
                 </p>
               </button>
             </div>
@@ -1046,12 +1057,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
               </div>
             )}
 
-            {/* Single Test / Specific Numbers Input + Excel Upload */}
-            {deliveryMode === 'TEST' && (
+            {/* Specific Numbers Input + Excel Upload */}
+            {deliveryMode === 'SPECIFIC_NUMBERS' && (
               <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="block text-xs font-bold text-emerald-900 uppercase tracking-wider">
-                    {user?.role === 'SUPERADMIN' ? 'Enter Numbers or Upload Excel *' : 'Enter Test WhatsApp Number *'}
+                    Enter Phone Numbers or Upload Excel *
                   </label>
                   <div className="flex items-center space-x-2">
                     <span className="text-[11px] font-semibold text-emerald-700 bg-white px-2 py-0.5 rounded-md border border-emerald-200">
@@ -1061,36 +1072,34 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                 </div>
 
                 {/* Excel Upload Bar */}
-                {user?.role === 'SUPERADMIN' && (
-                  <div className="flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-xl border border-emerald-200/80">
-                    <button
-                      type="button"
-                      onClick={() => excelInputRef.current?.click()}
-                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#075E54] hover:bg-[#064e46] text-white text-xs font-bold transition-colors"
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5" />
-                      <span>Upload Excel / CSV (.xlsx)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDownloadSampleExcel}
-                      className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Sample Excel</span>
-                    </button>
-                    <input
-                      ref={excelInputRef}
-                      type="file"
-                      accept=".xlsx,.xls,.csv"
-                      className="hidden"
-                      onChange={handleExcelUpload}
-                    />
-                    {excelSummary && (
-                      <span className="text-[11px] font-bold text-emerald-700">{excelSummary}</span>
-                    )}
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-xl border border-emerald-200/80">
+                  <button
+                    type="button"
+                    onClick={() => excelInputRef.current?.click()}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#075E54] hover:bg-[#064e46] text-white text-xs font-bold transition-colors"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Upload Excel / CSV (.xlsx)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadSampleExcel}
+                    className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Sample Excel</span>
+                  </button>
+                  <input
+                    ref={excelInputRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    className="hidden"
+                    onChange={handleExcelUpload}
+                  />
+                  {excelSummary && (
+                    <span className="text-[11px] font-bold text-emerald-700">{excelSummary}</span>
+                  )}
+                </div>
 
                 <textarea
                   rows={2}
@@ -1100,15 +1109,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                   className="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54] bg-white text-slate-900"
                 />
                 <p className="text-[11px] text-emerald-800">
-                  {user?.role === 'SUPERADMIN'
-                    ? 'Tip: Upload an Excel sheet (.xlsx / .csv) to automatically parse customer numbers and broadcast in one click.'
-                    : 'Test this broadcast on your personal mobile before sending to your entire audience.'}
+                  Tip: Upload an Excel sheet (.xlsx / .csv) or paste customer phone numbers directly to broadcast in one click.
                 </p>
               </div>
             )}
 
             {/* Optional additional numbers */}
-            {deliveryMode !== 'TEST' && (
+            {deliveryMode !== 'SPECIFIC_NUMBERS' && (
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
                   Or Paste Extra Numbers (Optional, Comma/Newline Separated)
@@ -1129,8 +1136,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             <button
               type="button"
               onClick={handleQuickDispatch}
-              disabled={sending || !message.trim()}
-              className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-[#075E54] to-[#25D366] text-white font-extrabold text-sm shadow-md hover:opacity-95 transition-all flex items-center justify-center space-x-2 disabled:opacity-50"
+              disabled={sending}
+              className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-[#075E54] to-[#25D366] text-white font-extrabold text-sm shadow-md hover:opacity-95 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
             >
               {sending ? (
                 <>
@@ -1141,14 +1148,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                 <>
                   <Send className="w-5 h-5" />
                   <span>
-                    {deliveryMode === 'TEST'
+                    {deliveryMode === 'SPECIFIC_NUMBERS'
                       ? (() => {
                           const count = testPhoneNumber.split(/[\n,\s]+/).filter((n) => n.trim().replace(/[^0-9+]/g, '').length >= 10).length;
                           const label = serviceType === 'UTILITY' ? 'Utility Update' : serviceType === 'SERVICE' ? 'Service Reply' : 'Marketing Message';
                           if (count > 1) return `Send ${label} to ${count} Numbers`;
-                          return user?.role === 'SUPERADMIN'
-                            ? `Send ${label} to +91 ${testPhoneNumber || '...'}`
-                            : `Send Test Message to +91 ${testPhoneNumber || 'Phone'}`;
+                          return `Send ${label} to +91 ${testPhoneNumber.trim() || '...'}`;
                         })()
                       : deliveryMode === 'CUSTOM_COUNT'
                       ? `Send ${serviceType === 'UTILITY' ? 'Utility Update' : serviceType === 'SERVICE' ? 'Service Reply' : 'Marketing Offer'} to ${Math.min(customSendCount, contacts.length || customSendCount)} Contacts`
@@ -1215,7 +1220,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                       const userVal = templateVariables[v];
                       liveBody = liveBody.replace(
                         new RegExp(`\\{\\{${v}\\}\\}`, 'g'),
-                        userVal ? `*${userVal}*` : `{{${v}}}`
+                        userVal ? userVal : `{{${v}}}`
                       );
                     });
                   } else {
