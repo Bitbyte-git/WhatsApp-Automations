@@ -79,7 +79,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   // Target Mode: 'ALL' | 'CUSTOM_COUNT' | 'SPECIFIC_NUMBERS'
   const [deliveryMode, setDeliveryMode] = useState<'ALL' | 'CUSTOM_COUNT' | 'SPECIFIC_NUMBERS'>('SPECIFIC_NUMBERS');
   const [customSendCount, setCustomSendCount] = useState<number>(100);
-  const [testPhoneNumber, setTestPhoneNumber] = useState('');
+  const [directNumbers, setDirectNumbers] = useState('');
   const [customAudienceText, setCustomAudienceText] = useState('');
   const [connectingContacts, setConnectingContacts] = useState(false);
 
@@ -219,7 +219,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       }
 
       setDeliveryMode('SPECIFIC_NUMBERS');
-      setTestPhoneNumber(list.join(', '));
+      setDirectNumbers(list.join(', '));
       setExcelSummary(`${list.length} unique numbers loaded from "${file.name}"`);
     } catch {
       setAlertError('Could not parse file. Please upload a valid .xlsx, .xls, or .csv file.');
@@ -257,7 +257,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     }
 
     if (deliveryMode === 'SPECIFIC_NUMBERS') {
-      const parsed = testPhoneNumber
+      const parsed = directNumbers
         .split(/[\n,\s]+/)
         .map((n) => n.trim().replace(/[^0-9+]/g, ''))
         .filter((n) => n.length >= 10);
@@ -275,7 +275,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       let recipientType = 'AUDIENCE';
       let audienceNumbers: string[] = [];
 
-      const parsedSpecificNumbers = testPhoneNumber
+      const parsedSpecificNumbers = directNumbers
         .split(/[\n,\s]+/)
         .map((n) => n.trim().replace(/[^0-9+]/g, ''))
         .filter((n) => n.length >= 10);
@@ -316,7 +316,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       const payload = {
         recipient_type: recipientType,
         message_category: serviceType,
-        phone_number: testPhoneNumber.trim(),
+        phone_number: directNumbers.trim(),
         phone_numbers: audienceNumbers,
         service_name: campaignTitle.trim() || selectedTemplate?.name || (serviceType === 'UTILITY' ? 'Utility Notification' : 'Marketing Broadcast'),
         template_id: selectedTemplate?.id,
@@ -339,7 +339,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         const count = res.sent_count || 1;
         const successMsg =
           deliveryMode === 'SPECIFIC_NUMBERS' && count === 1
-            ? `Message delivered to +91 ${testPhoneNumber}!`
+            ? `Message delivered to +91 ${directNumbers}!`
             : `Broadcast successfully delivered to ${count} recipient(s)!`;
         setAlertSuccess(successMsg);
         setDispatchPopup({
@@ -365,7 +365,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         setButtons([]);
         setNewButtonText('');
         setSelectedImageId(null);
-        setTestPhoneNumber('');
+        setDirectNumbers('');
         setCustomAudienceText('');
         setExcelSummary('');
         if (sentImgId) {
@@ -1066,7 +1066,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                   </label>
                   <div className="flex items-center space-x-2">
                     <span className="text-[11px] font-semibold text-emerald-700 bg-white px-2 py-0.5 rounded-md border border-emerald-200">
-                      {testPhoneNumber.split(/[\n,\s]+/).filter((n) => n.trim().replace(/[^0-9+]/g, '').length >= 10).length} Number(s) Ready
+                      {directNumbers.split(/[\n,\s]+/).filter((n) => n.trim().replace(/[^0-9+]/g, '').length >= 10).length} Number(s) Ready
                     </span>
                   </div>
                 </div>
@@ -1103,8 +1103,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
 
                 <textarea
                   rows={2}
-                  value={testPhoneNumber}
-                  onChange={(e) => setTestPhoneNumber(e.target.value)}
+                  value={directNumbers}
+                  onChange={(e) => setDirectNumbers(e.target.value)}
                   placeholder="Enter 1 number, 10 numbers (comma/line separated), or click Upload Excel above..."
                   className="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54] bg-white text-slate-900"
                 />
@@ -1150,10 +1150,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                   <span>
                     {deliveryMode === 'SPECIFIC_NUMBERS'
                       ? (() => {
-                          const count = testPhoneNumber.split(/[\n,\s]+/).filter((n) => n.trim().replace(/[^0-9+]/g, '').length >= 10).length;
+                          const count = directNumbers.split(/[\n,\s]+/).filter((n) => n.trim().replace(/[^0-9+]/g, '').length >= 10).length;
                           const label = serviceType === 'UTILITY' ? 'Utility Update' : serviceType === 'SERVICE' ? 'Service Reply' : 'Marketing Message';
                           if (count > 1) return `Send ${label} to ${count} Numbers`;
-                          return `Send ${label} to +91 ${testPhoneNumber.trim() || '...'}`;
+                          return `Send ${label} to +91 ${directNumbers.trim() || '...'}`;
                         })()
                       : deliveryMode === 'CUSTOM_COUNT'
                       ? `Send ${serviceType === 'UTILITY' ? 'Utility Update' : serviceType === 'SERVICE' ? 'Service Reply' : 'Marketing Offer'} to ${Math.min(customSendCount, contacts.length || customSendCount)} Contacts`

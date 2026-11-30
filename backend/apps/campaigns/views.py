@@ -659,7 +659,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
                 if res and res.get('success'):
                     sent_count += 1
-                    if not is_free_test:
+                    if not is_exempt_from_billing:
                         wallet.balance -= rate_per_msg
                         wallet.save(update_fields=['balance'])
                         WalletTransaction.objects.create(
@@ -669,7 +669,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                             amount=rate_per_msg,
                             balance_after=wallet.balance,
                             category=message_category,
-                            description=f'Blast: {campaign_name} to {cleaned_phone} (Meta {message_category} Rate: ₹{rate_per_msg})',
+                            description=f'{message_category} Broadcast: {campaign_name} to {cleaned_phone} (Meta Rate: ₹{rate_per_msg})',
                             reference_id=res.get('wamid') or f'WA-{int(timezone.now().timestamp())}-{sent_count}',
                             status='SUCCESS'
                         )
@@ -689,7 +689,6 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
             return Response({
                 'success': sent_count > 0,
-                'is_free_test': is_free_test,
                 'message': (
                     f'WhatsApp message successfully delivered to {sent_count} recipient(s)!'
                     if sent_count > 0
