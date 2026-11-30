@@ -191,7 +191,7 @@ class MetaWhatsAppWebhookView(views.APIView):
                     # Update Campaign & CampaignRecipient records
                     try:
                         from apps.campaigns.models import Campaign, CampaignRecipient
-                        cr = CampaignRecipient.objects.filter(meta_message_id=wamid).first()
+                        cr = CampaignRecipient.objects.filter(wamid=wamid).first()
                         if cr:
                             camp = cr.campaign
                             if status_name in ['DELIVERED', 'READ']:
@@ -200,16 +200,27 @@ class MetaWhatsAppWebhookView(views.APIView):
                                     cr.delivered_at = timezone.now()
                                     cr.save(update_fields=['status', 'delivered_at'])
                                     camp.delivered_count = (camp.delivered_count or 0) + 1
-                                    camp.save(update_fields=['delivered_count'])
+                                    camp.status = 'COMPLETED'
+                                    camp.save(update_fields=['delivered_count', 'status'])
                             elif status_name == 'FAILED':
                                 cr.status = 'FAILED'
                                 errors = st.get('errors', [{}])
-                                cr.error_message = errors[0].get('message', 'Delivery failed') if errors else ''
+                                err_item = errors[0] if errors else {}
+                                err_code = err_item.get('code')
+                                err_msg = err_item.get('message', 'Delivery failed')
+                                if err_code == 131049:
+                                    cr.error_message = 'Meta Error 131049: Meta blocked delivery to maintain ecosystem health. To reach new customers directly, send via Utility Notification.'
+                                elif err_code == 131047:
+                                    cr.error_message = 'Meta Error 131047: 24h customer window closed. Please send via Utility or Marketing template.'
+                                elif err_code == 131026:
+                                    cr.error_message = 'Meta Error 131026: Phone number not registered or inactive on WhatsApp.'
+                                else:
+                                    cr.error_message = f"Meta Error {err_code}: {err_msg}"
                                 cr.save(update_fields=['status', 'error_message'])
                                 camp.failed_count = (camp.failed_count or 0) + 1
                                 if camp.sent_count > 0:
                                     camp.sent_count -= 1
-                                if camp.delivered_count == 0:
+                                if (camp.delivered_count or 0) == 0:
                                     camp.status = 'FAILED'
                                 camp.save(update_fields=['failed_count', 'sent_count', 'status'])
                     except Exception as e:

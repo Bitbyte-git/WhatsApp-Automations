@@ -256,6 +256,16 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       return;
     }
 
+    if (selectedTemplate?.header_type === 'IMAGE' && !headerMediaUrl && !selectedImageId && marketingImages.length === 0) {
+      setAlertError('This Meta template requires a Header Image. Please upload an image below before sending.');
+      return;
+    }
+
+    if (selectedTemplate?.header_type === 'DOCUMENT' && !headerMediaUrl.trim()) {
+      setAlertError('This Meta template requires a Header PDF Document URL. Please enter the document URL before sending.');
+      return;
+    }
+
     if (deliveryMode === 'SPECIFIC_NUMBERS') {
       const parsed = directNumbers
         .split(/[\n,\s]+/)

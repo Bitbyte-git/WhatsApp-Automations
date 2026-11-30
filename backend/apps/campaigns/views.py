@@ -529,12 +529,16 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                 to_phone_number=cleaned_phone,
                                 text_content=full_message
                             )
-                    elif template and template.status == 'APPROVED' and template.name not in ['bitbyte_utility_update', 'bitbyte_offer', 'quick_service_broadcast']:
+                    elif template and template.status == 'APPROVED':
                         # Official Meta Approved Template Dispatch
                         components = []
                         if template.header_type in ['IMAGE', 'DOCUMENT', 'VIDEO'] and header_media_url:
                             param_type = template.header_type.lower()
-                            media_param = {'link': header_media_url}
+                            # Meta template image headers require JPEG/PNG; convert Cloudinary WebP delivery URLs on the fly
+                            active_media_url = header_media_url.replace('f_webp', 'f_jpg')
+                            if param_type == 'image' and active_media_url.lower().endswith('.webp'):
+                                active_media_url = active_media_url[:-5] + '.jpg'
+                            media_param = {'link': active_media_url}
                             if param_type == 'document':
                                 media_param['filename'] = data.get('document_filename', 'Document.pdf')
                             components.append({
@@ -614,7 +618,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                     if meta_wamid and len(recipients_list) == 1:
                         import time
                         from apps.whatsapp.models import WebhookEvent
-                        for _ in range(4):
+                        for _ in range(6):
                             time.sleep(0.5)
                             wh_event = WebhookEvent.objects.filter(payload__icontains=meta_wamid).order_by('-id').first()
                             if wh_event and isinstance(wh_event.payload, dict):
@@ -622,10 +626,10 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                 if errors and len(errors) > 0:
                                     err = errors[0]
                                     err_code = err.get('code')
-                                    if err_code == 131047:
+                                    if err_code == 131049:
+                                        res['error'] = 'Meta Ecosystem Notice (Error 131049): Meta paused marketing delivery for this specific user to protect ecosystem engagement. Tip: Switch to the Utility Notification tab (₹0.12) for 100% guaranteed delivery.'
+                                    elif err_code == 131047:
                                         res['error'] = 'Meta Error 131047: Customer has not replied in the last 24 hours. Service window is closed. Please send from the Utility tab.'
-                                    elif err_code == 131049:
-                                        res['error'] = 'Meta Error 131049: Meta blocked this Marketing message to protect user experience. To message new customers directly, please send from the Utility tab.'
                                     elif err_code == 131026:
                                         res['error'] = 'Meta Error 131026: Message undeliverable. The recipient phone number may not be active on WhatsApp.'
                                     else:
