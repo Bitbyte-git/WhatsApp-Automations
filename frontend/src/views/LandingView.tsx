@@ -43,12 +43,12 @@ const Navbar: React.FC = () => {
     <header className={`navbar ${isScrolled ? 'scrolled' : ''}`} id="navbar" role="banner">
       <div className="container navbar__inner">
         {/* Logo — crisp cropped 3D robot chatmark */}
-        <Link to="/" className="navbar__logo" aria-label="Infisq Innovations Home">
+        <Link to="/" className="navbar__logo" aria-label="BitByte Technologies Home">
           <div className="logo-mark" aria-hidden="true">
-            <img src="/assets/Logo-Icon.png" alt="Infisq Innovations Logo" className="logo-img" />
+            <img src="/assets/Logo-Icon.png" alt="BitByte Technologies Logo" className="logo-img" />
           </div>
           <div className="logo-text">
-            <span className="logo-name">Infisq Innovations</span>
+            <span className="logo-name">BitByte Technologies</span>
             <span className="logo-tagline">COMMUNICATE • AUTOMATE • GROW</span>
           </div>
         </Link>
@@ -480,12 +480,12 @@ const Footer: React.FC = () => {
       <div className="container footer__inner">
         {/* Brand Column */}
         <div className="footer__brand">
-          <Link to="/" className="footer__logo" aria-label="Infisq Innovations Home">
+          <Link to="/" className="footer__logo" aria-label="BitByte Technologies Home">
             <div className="footer__logo-mark" aria-hidden="true">
-              <img src="/assets/Logo-Icon.png" alt="Infisq Innovations Logo" className="footer__logo-img" />
+              <img src="/assets/Logo-Icon.png" alt="BitByte Technologies Logo" className="footer__logo-img" />
             </div>
             <div className="footer__logo-text">
-              <span className="footer__logo-name">Infisq Innovations</span>
+              <span className="footer__logo-name">BitByte Technologies</span>
               <span className="footer__logo-tagline">COMMUNICATE • AUTOMATE • GROW</span>
             </div>
           </Link>
@@ -683,7 +683,7 @@ const Footer: React.FC = () => {
       {/* Footer Bottom */}
       <div className="footer__bottom">
         <div className="container footer__bottom-inner">
-          <p className="footer__copy">© 2026 Infisq Innovations. All rights reserved.</p>
+          <p className="footer__copy">© 2026 BitByte Technologies. All rights reserved.</p>
           <div className="footer__legal">
             <a href="#" className="footer__legal-link">Privacy Policy</a>
             <a href="#" className="footer__legal-link">Terms of Service</a>

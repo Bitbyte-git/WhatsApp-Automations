@@ -111,11 +111,25 @@ class ChatbotConfigViewSet(viewsets.ModelViewSet):
                 if ai_resp.get('response'):
                     reply_text = ai_resp['response']
 
-        from apps.whatsapp.infisq_client import InfisqWhatsAppClient
-        infisq = InfisqWhatsAppClient()
+        from apps.whatsapp.meta_client import MetaCloudAPIClient
+        from apps.whatsapp.models import WhatsAppAccount
         gateway_res = None
-        if dispatch_to_phone and phone_number and infisq.is_configured:
-            gateway_res = infisq.send_text_message(contact=phone_number, message=reply_text)
+        if dispatch_to_phone and phone_number:
+            account = (
+                WhatsAppAccount.objects.filter(client=client, connection_status='CONNECTED').first()
+                or WhatsAppAccount.objects.filter(phone_number__contains='99444').first()
+                or WhatsAppAccount.objects.first()
+            )
+            if account and account.phone_number_id:
+                meta = MetaCloudAPIClient(
+                    phone_number_id=account.phone_number_id,
+                    access_token=account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', ''),
+                    waba_id=account.waba_id or getattr(settings, 'META_WABA_ID', '')
+                )
+                if meta.is_configured:
+                    clean_phone = ''.join(c for c in str(phone_number) if c.isdigit())
+                    target_phone = ('91' + clean_phone) if len(clean_phone) == 10 else clean_phone
+                    gateway_res = meta.send_text_message(to_phone_number=target_phone, text_content=reply_text)
 
         return Response({
             'success': True,

@@ -14,7 +14,6 @@ from apps.inbox.serializers import (
 )
 from apps.whatsapp.models import WhatsAppAccount
 from apps.whatsapp.meta_client import MetaCloudAPIClient
-from apps.whatsapp.infisq_client import InfisqWhatsAppClient
 from apps.billing.models import Wallet, WalletTransaction, UsageRecord
 
 class ContactViewSet(viewsets.ModelViewSet):
@@ -235,8 +234,8 @@ class SendMessageView(views.APIView):
 
             if not whatsapp_account:
                 whatsapp_account = WhatsAppAccount.objects.filter(
-                    Q(client=conversation.client, connection_status='CONNECTED') | Q(connection_status='CONNECTED')
-                ).first() or WhatsAppAccount.objects.first()
+                    client=conversation.client, connection_status='CONNECTED'
+                ).first()
                 if whatsapp_account:
                     conversation.whatsapp_account = whatsapp_account
                     conversation.save(update_fields=['whatsapp_account'])
@@ -272,52 +271,46 @@ class SendMessageView(views.APIView):
                 'required': str(rate)
             }, status=status.HTTP_402_PAYMENT_REQUIRED)
 
-        # Dispatch real message via Meta Cloud API or Infisq WhatsApp Gateway
-        if whatsapp_account.phone_number_id and str(whatsapp_account.phone_number_id).isdigit():
-            meta_client = MetaCloudAPIClient(
-                phone_number_id=whatsapp_account.phone_number_id,
-                access_token=whatsapp_account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', ''),
-                waba_id=whatsapp_account.waba_id or getattr(settings, 'META_WABA_ID', '')
-            )
-        else:
-            if not user.is_superadmin:
-                return Response({'error': 'Client does not have an active connected WhatsApp phone number.'}, status=status.HTTP_400_BAD_REQUEST)
-            meta_client = MetaCloudAPIClient()
-        infisq_client = InfisqWhatsAppClient()
+        # Dispatch strictly via the designated WhatsApp Account's Meta Cloud API
+        target_phone_number_id = (
+            whatsapp_account.phone_number_id
+            if whatsapp_account and whatsapp_account.phone_number_id
+            else (getattr(settings, 'META_PHONE_NUMBER_ID', '') if user.is_superadmin else None)
+        )
+        access_token = (
+            (whatsapp_account.access_token if whatsapp_account and whatsapp_account.access_token else None)
+            or getattr(settings, 'META_SYSTEM_USER_TOKEN', '')
+        )
+        waba_id = (
+            (whatsapp_account.waba_id if whatsapp_account and whatsapp_account.waba_id else None)
+            or getattr(settings, 'META_WABA_ID', '')
+        )
 
-        send_result = None
-        gateway_provider = 'META'
+        meta_client = MetaCloudAPIClient(
+            phone_number_id=target_phone_number_id,
+            access_token=access_token,
+            waba_id=waba_id
+        )
 
-        if meta_client.is_configured:
-            gateway_provider = 'META'
-            if msg_type == 'TEMPLATE' and template_name:
-                send_result = meta_client.send_template_message(
-                    to_phone_number=contact.phone_number,
-                    template_name=template_name,
-                    language_code=language_code
-                )
-            else:
-                send_result = meta_client.send_text_message(
-                    to_phone_number=contact.phone_number,
-                    text_content=content
-                )
-        elif infisq_client.is_configured:
-            gateway_provider = 'INFISQ'
-            inf_res = infisq_client.send_text_message(
-                contact=contact.phone_number,
-                message=content
-            )
-            send_result = {
-                'success': inf_res.get('success', False),
-                'wamid': f"INFISQ-{int(timezone.now().timestamp())}",
-                'data': {'gateway': 'wa.infisq.com', 'raw': inf_res.get('response', '')},
-                'error': inf_res.get('error', 'Gateway response status not 200')
-            }
-        else:
+        if not meta_client.is_configured:
+            sender_num = getattr(whatsapp_account, 'phone_number', 'designated number')
             return Response({
-                'error': 'WhatsApp integration is not configured. Missing Meta credentials or Infisq Gateway API key.',
+                'error': f'WhatsApp Business number ({sender_num}) is not connected with an active token. Outbound messages can strictly only be sent from your registered number.',
                 'configured': False
             }, status=status.HTTP_400_BAD_REQUEST)
+
+        gateway_provider = 'META'
+        if msg_type == 'TEMPLATE' and template_name:
+            send_result = meta_client.send_template_message(
+                to_phone_number=contact.phone_number,
+                template_name=template_name,
+                language_code=language_code
+            )
+        else:
+            send_result = meta_client.send_text_message(
+                to_phone_number=contact.phone_number,
+                text_content=content
+            )
 
         now = timezone.now()
         if send_result.get('success'):

@@ -83,7 +83,7 @@ class ClientApiKeyViewSet(viewsets.ModelViewSet):
             if client_id:
                 target_client = Client.objects.filter(id=client_id).first()
             if not target_client:
-                target_client = Client.objects.filter(name__icontains='infisq').first() or Client.objects.first()
+                target_client = Client.objects.first()
         else:
             target_client = user.client
 

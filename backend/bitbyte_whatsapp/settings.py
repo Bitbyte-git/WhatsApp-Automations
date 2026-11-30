@@ -205,11 +205,6 @@ META_SYSTEM_USER_TOKEN = os.environ.get('META_SYSTEM_USER_TOKEN', '')
 META_PHONE_NUMBER_ID = os.environ.get('META_PHONE_NUMBER_ID', '')
 META_WABA_ID = os.environ.get('META_WABA_ID', '')
 
-# Infisq WhatsApp Gateway Settings
-INFISQ_WA_BASE_URL = os.environ.get('INFISQ_WA_BASE_URL', 'https://wa.infisq.com/api')
-INFISQ_WA_LICENSE_NUMBER = os.environ.get('INFISQ_WA_LICENSE_NUMBER', '43359374485')
-INFISQ_WA_API_KEY = os.environ.get('INFISQ_WA_API_KEY', 'JD5zTemEWj0UX4IBV2oRanlqH')
-
 # OpenRouter / AI Settings
 OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY', '')
 OPENROUTER_MODEL = os.environ.get('OPENROUTER_MODEL', 'openai/gpt-oss-20b')

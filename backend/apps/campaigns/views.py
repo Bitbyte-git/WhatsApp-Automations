@@ -19,7 +19,6 @@ from apps.whatsapp.models import WhatsAppAccount
 from apps.templates_manager.models import MessageTemplate
 from apps.inbox.models import Contact, Conversation, Message
 from apps.whatsapp.meta_client import MetaCloudAPIClient
-from apps.whatsapp.infisq_client import InfisqWhatsAppClient
 from apps.clients.models import Client
 from apps.billing.models import Wallet, WalletTransaction, UsageRecord
 
@@ -125,20 +124,15 @@ class CampaignViewSet(viewsets.ModelViewSet):
             access_token=account.access_token,
             waba_id=account.waba_id
         )
-        infisq_client = InfisqWhatsAppClient()
-        use_infisq = False
-
         if not meta_client.is_configured:
-            if infisq_client.is_configured:
-                use_infisq = True
-            else:
-                return Response({
-                    'error': 'WhatsApp integration is not configured. Missing Meta credentials or Infisq Gateway API key.',
-                    'configured': False
-                }, status=status.HTTP_400_BAD_REQUEST)
+            sender_num = account.phone_number if account else 'your connected number'
+            return Response({
+                'error': f'Official Meta WhatsApp Cloud API is not configured for {sender_num}. Please ensure this WhatsApp Business account is connected with an active token.',
+                'configured': False
+            }, status=status.HTTP_400_BAD_REQUEST)
 
-        # Check template approval status if using Meta Cloud API
-        if not use_infisq and campaign.template.status != 'APPROVED':
+        # Check template approval status
+        if campaign.template.status != 'APPROVED':
             return Response({
                 'error': f"Template '{campaign.template.name}' is currently {campaign.template.status}. Only Meta-approved templates can be broadcast in campaigns."
             }, status=status.HTTP_400_BAD_REQUEST)
@@ -180,20 +174,11 @@ class CampaignViewSet(viewsets.ModelViewSet):
         failed = 0
 
         for r in recipients:
-            if use_infisq:
-                body_msg = campaign.template.body_text or f"Broadcast update from {client.name}"
-                inf_res = infisq_client.send_text_message(contact=r.contact.phone_number, message=body_msg)
-                res = {
-                    'success': inf_res.get('success', False),
-                    'wamid': f"INFISQ-{int(timezone.now().timestamp())}",
-                    'error': inf_res.get('error', 'Gateway dispatch failed')
-                }
-            else:
-                res = meta_client.send_template_message(
-                    to_phone_number=r.contact.phone_number,
-                    template_name=campaign.template.name,
-                    language_code=campaign.template.language or 'en_US'
-                )
+            res = meta_client.send_template_message(
+                to_phone_number=r.contact.phone_number,
+                template_name=campaign.template.name,
+                language_code=campaign.template.language or 'en_US'
+            )
 
             now = timezone.now()
             if res.get('success'):
@@ -287,7 +272,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
         """
         1-Click WhatsApp Corporate Broadcast & Free Test Message Flow.
         Directly sends interactive button messages or rich WhatsApp announcements
-        via Infisq Gateway or Meta Cloud API.
+        via Meta Cloud API.
         Supports single test number (Free Test) and bulk audience broadcast (500+ contacts).
         """
         try:
@@ -354,13 +339,44 @@ class CampaignViewSet(viewsets.ModelViewSet):
             if not recipients_list:
                 return Response({'error': 'No eligible contacts found to broadcast. Please add contacts or enter a phone number.'}, status=status.HTTP_400_BAD_REQUEST)
 
-            # Check gateway configuration (Priority: Direct Meta Cloud API, Fallback: Infisq)
-            meta_client = MetaCloudAPIClient()
-            infisq_client = InfisqWhatsAppClient()
-            if not meta_client.is_configured and not infisq_client.is_configured:
+            # Multi-Tenant Strict Phone Number Isolation:
+            # 1. Superadmin uses Superadmin's own connected WhatsApp Account.
+            # 2. Clients (1 to 1000+) use ONLY their OWN connected WhatsApp Account.
+            # ZERO FALLBACK: Never send from any alternative or other tenant's phone number!
+            account_id = data.get('whatsapp_account_id') or data.get('account_id')
+            account = None
+
+            if account_id:
+                account = WhatsAppAccount.objects.filter(id=account_id, client=client, connection_status='CONNECTED').first()
+                if not account and user.is_superadmin:
+                    account = WhatsAppAccount.objects.filter(id=account_id, connection_status='CONNECTED').first()
+
+            if not account:
+                account = (
+                    WhatsAppAccount.objects.filter(client=client, is_default=True, connection_status='CONNECTED').first()
+                    or WhatsAppAccount.objects.filter(client=client, connection_status='CONNECTED').first()
+                )
+
+            if not account or not account.phone_number_id:
+                sender_name = client.name if client else ('Admin' if user.is_superadmin else 'your organization')
                 return Response({
-                    'error': 'WhatsApp Gateway is not configured. Missing Meta credentials and Infisq API key.',
-                    'configured': False
+                    'error': f'No connected WhatsApp Business phone number found for {sender_name}. Outbound messages can strictly only be dispatched from your own verified number. Please connect your WhatsApp account first.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            target_phone_number_id = account.phone_number_id
+            access_token = account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', '')
+            waba_id = account.waba_id or getattr(settings, 'META_WABA_ID', '')
+
+            meta_client = MetaCloudAPIClient(
+                phone_number_id=target_phone_number_id,
+                access_token=access_token,
+                waba_id=waba_id
+            )
+
+            if not meta_client.is_configured:
+                sender_num = account.display_phone_number or account.phone_number or 'connected number'
+                return Response({
+                    'error': f'WhatsApp Cloud API credentials for {sender_num} ({account.business_name}) are not active. Outbound messages can strictly only be dispatched from this verified number.'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
             # Platform Superadmin has direct unlimited gateway access
@@ -395,7 +411,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                     'wallet_balance': str(wallet.balance)
                 }, status=status.HTTP_402_PAYMENT_REQUIRED)
 
-            # Format buttons for Infisq
+            # Format button labels
             button_labels = []
             if isinstance(buttons, list):
                 for b in buttons:
@@ -407,35 +423,6 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 button_labels = [b.strip() for b in buttons.split(',') if b.strip()]
 
             button_str = ','.join(button_labels[:3])
-
-            # Strict Multi-Tenant Isolation: Outbound messages MUST go strictly from Client's own connected number
-            account = (
-                WhatsAppAccount.objects.filter(client=client, connection_status='CONNECTED').first()
-                or WhatsAppAccount.objects.filter(client=client).first()
-            )
-
-            if not user.is_superadmin:
-                if not account or not account.phone_number_id or account.connection_status != 'CONNECTED':
-                    return Response({
-                        'error': 'Your WhatsApp Business phone number is not connected yet. Please click [Connect WhatsApp] in the top-right header to verify and connect your business number before broadcasting.'
-                    }, status=status.HTTP_400_BAD_REQUEST)
-
-            target_phone_number_id = (
-                account.phone_number_id if account and account.phone_number_id
-                else (getattr(settings, 'META_PHONE_NUMBER_ID', '') if user.is_superadmin else None)
-            )
-
-            if not target_phone_number_id:
-                return Response({
-                    'error': 'No connected WhatsApp phone number found for this tenant. Please connect your number first.'
-                }, status=status.HTTP_400_BAD_REQUEST)
-
-            meta_client = MetaCloudAPIClient(
-                phone_number_id=target_phone_number_id,
-                access_token=(account.access_token if account and account.access_token else None) or getattr(settings, 'META_SYSTEM_USER_TOKEN', ''),
-                waba_id=(account.waba_id if account and account.waba_id else None) or getattr(settings, 'META_WABA_ID', '')
-            )
-            infisq_client = InfisqWhatsAppClient()
 
             # Resolve Template
             template_id = data.get('template_id')
@@ -503,7 +490,8 @@ class CampaignViewSet(viewsets.ModelViewSet):
             gateway_results = []
 
             for phone in recipients_list:
-                cleaned_phone = infisq_client._normalize_phone(phone)
+                digits = ''.join(c for c in str(phone) if c.isdigit())
+                cleaned_phone = ('91' + digits) if len(digits) == 10 else digits
                 res = None
 
                 if meta_client.is_configured:
@@ -601,26 +589,10 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                 image_url=image_url
                             )
                 else:
-                    # Infisq Gateway Dispatch (TenDigit Method 1 - Saved)
-                    if button_str:
-                        res = infisq_client.send_button_message(
-                            contact=cleaned_phone,
-                            message=message_body,
-                            button=button_str,
-                            header_type='text',
-                            header_text=header_text or service_name,
-                            footer_text=footer_text
-                        )
-
-                    if not res or not res.get('success'):
-                        formatted_body = message_body
-                        if button_labels:
-                            formatted_body += '\n\n*Quick Actions:*\n' + '\n'.join([f'[{i+1}] {btn}' for i, btn in enumerate(button_labels)])
-                        full_message = f'*{header_text or service_name}*\n\n{formatted_body}\n\n_{footer_text}_'
-                        res = infisq_client.send_text_message(
-                            contact=cleaned_phone,
-                            message=full_message
-                        )
+                    res = {
+                        'success': False,
+                        'error': 'Meta WhatsApp Cloud API credentials are not configured or inactive. Messages can strictly only be dispatched from your official verified WhatsApp Business number (+91 99444 95366).'
+                    }
 
                 # Check for Meta Cloud API immediate webhook rejection (e.g. Error 131049 on cold marketing leads)
                 if res and res.get('success'):

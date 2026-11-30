@@ -76,11 +76,11 @@ export const RegisterView: React.FC = () => {
       <header className="w-full max-w-6xl mx-auto px-6 py-6 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-3 group">
           <div className="w-10 h-10 rounded-xl bg-white shadow-sm border border-[#DCE9E2] flex items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
-            <img src="/assets/Logo-Icon.png" alt="Infisq Logo" className="w-full h-full object-contain" />
+            <img src="/assets/Logo-Icon.png" alt="BitByte Logo" className="w-full h-full object-contain" />
           </div>
           <div>
             <span className="font-extrabold text-base text-slate-900 tracking-tight block leading-tight">
-              Infisq Innovations
+              BitByte Technologies
             </span>
             <span className="text-[9px] font-bold tracking-widest text-[#007A4D] uppercase block">
               Communicate • Automate • Grow
@@ -281,7 +281,7 @@ export const RegisterView: React.FC = () => {
 
       {/* Clean Footer */}
       <footer className="w-full py-4 text-center text-xs text-slate-400 font-medium">
-        © 2026 Infisq Innovations. All rights reserved.
+        © 2026 BitByte Technologies. All rights reserved.
       </footer>
     </div>
   );
