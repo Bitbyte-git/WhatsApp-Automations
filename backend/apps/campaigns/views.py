@@ -618,7 +618,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                     if meta_wamid and len(recipients_list) == 1:
                         import time
                         from apps.whatsapp.models import WebhookEvent
-                        for _ in range(6):
+                        for _ in range(12):
                             time.sleep(0.5)
                             wh_event = WebhookEvent.objects.filter(payload__icontains=meta_wamid).order_by('-id').first()
                             if wh_event and isinstance(wh_event.payload, dict):
@@ -627,7 +627,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                     err = errors[0]
                                     err_code = err.get('code')
                                     if err_code == 131049:
-                                        res['error'] = 'Meta Ecosystem Notice (Error 131049): Meta paused marketing delivery for this specific user to protect ecosystem engagement. Tip: Switch to the Utility Notification tab (₹0.12) for 100% guaranteed delivery.'
+                                        res['error'] = 'Meta Ecosystem Notice (Error 131049): Meta blocked delivery of this Marketing message to protect user experience. To reach this customer directly, please switch to the Utility Notification tab (₹0.12) which has 100% guaranteed delivery.'
                                     elif err_code == 131047:
                                         res['error'] = 'Meta Error 131047: Customer has not replied in the last 24 hours. Service window is closed. Please send from the Utility tab.'
                                     elif err_code == 131026:
@@ -637,6 +637,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                     res['success'] = False
                                     break
                                 elif wh_event.payload.get('status') in ['delivered', 'read']:
+                                    res['delivered'] = True
                                     break
 
                 gateway_results.append({'phone': cleaned_phone, 'result': res})
@@ -691,12 +692,19 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 if not last_res.get('success'):
                     last_error = last_res.get('error') or last_res.get('response')
 
+            is_confirmed_delivered = any(r.get('result', {}).get('delivered') for r in gateway_results)
+
             return Response({
                 'success': sent_count > 0,
+                'delivered': is_confirmed_delivered,
                 'message': (
-                    f'WhatsApp message successfully delivered to {sent_count} recipient(s)!'
-                    if sent_count > 0
-                    else f'WhatsApp Gateway delivery error: {last_error or "Message could not be delivered."}'
+                    f'WhatsApp message confirmed delivered to {sent_count} recipient(s)!'
+                    if is_confirmed_delivered
+                    else (
+                        f'Message successfully dispatched to Meta Cloud API for {sent_count} recipient(s)!'
+                        if sent_count > 0
+                        else f'WhatsApp Gateway delivery error: {last_error or "Message could not be delivered."}'
+                    )
                 ),
                 'error': last_error if sent_count == 0 else None,
                 'sent_count': sent_count,

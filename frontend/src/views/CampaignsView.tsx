@@ -23,6 +23,7 @@ import {
   X,
   Layers,
   FileText,
+  Loader2,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { api } from '../services/api';
@@ -48,7 +49,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   const [walletBalance, setWalletBalance] = useState<string>('0.00');
   const [dispatchPopup, setDispatchPopup] = useState<{
     isOpen: boolean;
-    isSuccess: boolean;
+    isSuccess: boolean | 'loading';
     title: string;
     message: string;
     category: string;
@@ -347,27 +348,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
 
       if (res?.success) {
         const count = res.sent_count || 1;
-        const successMsg =
-          deliveryMode === 'SPECIFIC_NUMBERS' && count === 1
-            ? `Message delivered to +91 ${directNumbers}!`
-            : `Broadcast successfully delivered to ${count} recipient(s)!`;
-        setAlertSuccess(successMsg);
-        setDispatchPopup({
-          isOpen: true,
-          isSuccess: true,
-          title:
-            serviceType === 'UTILITY'
-              ? 'Utility Update Delivered!'
-              : serviceType === 'SERVICE'
-              ? 'Service Reply Delivered!'
-              : 'Marketing Message Delivered!',
-          message: successMsg,
-          category: serviceType,
-        });
+        const campaignId = res.campaign_id;
+        const singleTarget = parsedSpecificNumbers[0] || directNumbers;
+
         if (res.wallet_balance !== undefined) {
           setWalletBalance(res.wallet_balance);
         }
-        // Delete sent image from active composer & Cloudinary so next message starts at 0/3 fresh
+
         const sentImgId = selectedImg?.id;
         setCampaignTitle('');
         setHeaderText('');
@@ -379,13 +366,90 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         setCustomAudienceText('');
         setExcelSummary('');
         if (sentImgId) {
-          // Hide from active composer immediately so next message starts at 0/3 fresh,
-          // but delay Cloudinary deletion by 30s so Meta's async media downloader doesn't hit 404!
           setMarketingImages((prev) => prev.filter((img: any) => img.id !== sentImgId));
           setTimeout(() => {
             api.deleteMarketingImage(sentImgId).catch(() => {});
           }, 30000);
         }
+
+        if (deliveryMode === 'SPECIFIC_NUMBERS' && parsedSpecificNumbers.length === 1 && campaignId) {
+          // Open verifying delivery modal immediately — DO NOT say "Success" yet!
+          setDispatchPopup({
+            isOpen: true,
+            isSuccess: 'loading',
+            title: 'Verifying Customer Delivery...',
+            message: `Dispatched to Meta Cloud API. Waiting for live delivery confirmation on +91 ${singleTarget}...`,
+            category: serviceType,
+          });
+
+          // Live poll Meta webhook status for up to 10 seconds
+          let confirmedStatus: 'DELIVERED' | 'FAILED' | null = null;
+          let failReason = '';
+          for (let attempt = 0; attempt < 7; attempt++) {
+            await new Promise((r) => setTimeout(r, 1400));
+            try {
+              const recRes = await api.getCampaignRecipients(campaignId);
+              const rec = recRes?.recipients?.[0];
+              if (rec) {
+                if (rec.status === 'DELIVERED' || rec.status === 'READ') {
+                  confirmedStatus = 'DELIVERED';
+                  break;
+                } else if (rec.status === 'FAILED') {
+                  confirmedStatus = 'FAILED';
+                  failReason = rec.error_message || 'Delivery rejected by Meta Cloud API.';
+                  break;
+                }
+              }
+            } catch {
+              // ignore poll network glitch
+            }
+          }
+
+          if (confirmedStatus === 'DELIVERED') {
+            setAlertSuccess(`Message confirmed delivered to WhatsApp (+91 ${singleTarget})!`);
+            setDispatchPopup({
+              isOpen: true,
+              isSuccess: true,
+              title: 'Delivered to WhatsApp!',
+              message: `Customer phone confirmed message delivery via Meta (+91 ${singleTarget}).`,
+              category: serviceType,
+            });
+          } else if (confirmedStatus === 'FAILED') {
+            setAlertError(failReason);
+            setDispatchPopup({
+              isOpen: true,
+              isSuccess: false,
+              title: 'Meta Delivery Blocked',
+              message: failReason,
+              category: serviceType,
+              errorTip: failReason.includes('131049')
+                ? 'Meta anti-spam pacing blocked this marketing promotional message. Switch to ⚡ Utility Notification (₹0.12) which has 100% guaranteed delivery.'
+                : undefined,
+            });
+          } else {
+            // Meta accepted but customer phone hasn't connected yet (e.g. phone off / pending)
+            setAlertSuccess(`Message dispatched to Meta Cloud API (+91 ${singleTarget}).`);
+            setDispatchPopup({
+              isOpen: true,
+              isSuccess: true,
+              title: 'Dispatched to Meta Cloud API',
+              message: `Message submitted to Meta. The recipient's phone may be offline or switched off. Status will update in Message History once they connect.`,
+              category: serviceType,
+            });
+          }
+        } else {
+          // Bulk Broadcast
+          const successMsg = `Broadcast successfully dispatched to ${count} recipient(s)! Real-time delivery tracking is active.`;
+          setAlertSuccess(successMsg);
+          setDispatchPopup({
+            isOpen: true,
+            isSuccess: true,
+            title: 'Broadcast Dispatched',
+            message: successMsg,
+            category: serviceType,
+          });
+        }
+
         loadData();
       } else {
         const errorMsg = res?.error || res?.message || 'Failed to dispatch WhatsApp broadcast.';
@@ -551,6 +615,20 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
               </span>
             </button>
           </div>
+
+          {/* Category Guidance Notice */}
+          {serviceType === 'MARKETING' && (
+            <div className="mt-2.5 p-2.5 bg-amber-50 border border-amber-200/80 rounded-xl text-[11px] text-amber-900 flex items-start gap-2">
+              <span className="font-extrabold shrink-0 text-amber-700">⚠️ Meta Marketing Pacing Notice:</span>
+              <span>Meta limits marketing promotional messages to users who have not recently opted in (Error 131049). For <strong>100% Guaranteed Instant Delivery</strong> without Meta blocking, switch to the <strong>⚡ Utility Notification (₹0.12)</strong> tab above.</span>
+            </div>
+          )}
+          {serviceType === 'UTILITY' && (
+            <div className="mt-2.5 p-2.5 bg-blue-50 border border-blue-200/80 rounded-xl text-[11px] text-blue-900 flex items-start gap-2">
+              <span className="font-extrabold shrink-0 text-blue-700">⚡ Guaranteed Instant Delivery:</span>
+              <span>Utility category messages (orders, confirmations, receipts, ticket updates) are never blocked by Meta marketing limits. Official Meta rate: ₹0.12/msg.</span>
+            </div>
+          )}
         </div>
 
         {/* Live Status Pill */}
@@ -1397,12 +1475,16 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         <div className="text-center py-4 space-y-4">
           <div
             className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto ${
-              dispatchPopup?.isSuccess
+              dispatchPopup?.isSuccess === 'loading'
+                ? 'bg-blue-100 text-blue-600 animate-pulse'
+                : dispatchPopup?.isSuccess
                 ? 'bg-emerald-100 text-emerald-600'
                 : 'bg-rose-100 text-rose-600'
             }`}
           >
-            {dispatchPopup?.isSuccess ? (
+            {dispatchPopup?.isSuccess === 'loading' ? (
+              <Loader2 className="w-9 h-9 animate-spin text-blue-600" />
+            ) : dispatchPopup?.isSuccess ? (
               <CheckCircle className="w-9 h-9" />
             ) : (
               <XCircle className="w-9 h-9" />
@@ -1411,7 +1493,11 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
           <div className="space-y-2">
             <p
               className={`text-base font-extrabold ${
-                dispatchPopup?.isSuccess ? 'text-slate-900' : 'text-rose-900'
+                dispatchPopup?.isSuccess === 'loading'
+                  ? 'text-blue-900'
+                  : dispatchPopup?.isSuccess
+                  ? 'text-slate-900'
+                  : 'text-rose-900'
               }`}
             >
               {dispatchPopup?.title}
@@ -1420,24 +1506,45 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
               {dispatchPopup?.message}
             </p>
             {dispatchPopup?.errorTip && (
-              <p className="text-xs font-medium text-amber-700 bg-amber-50 p-2.5 rounded-xl border border-amber-200 text-left">
+              <p className="text-xs font-medium text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200 text-left">
                 💡 {dispatchPopup.errorTip}
               </p>
             )}
             <p className="text-[11px] text-slate-400">
-              Dispatched via Meta WhatsApp Cloud API ({dispatchPopup?.category})
+              Meta WhatsApp Cloud API ({dispatchPopup?.category})
             </p>
           </div>
+
+          {dispatchPopup?.errorTip && dispatchPopup.errorTip.includes('Utility') && (
+            <button
+              type="button"
+              onClick={() => {
+                setDispatchPopup(null);
+                setServiceType('UTILITY');
+              }}
+              className="w-full py-2.5 font-bold text-xs rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <span>⚡ Switch to Utility Notification (₹0.12)</span>
+            </button>
+          )}
+
           <button
             type="button"
+            disabled={dispatchPopup?.isSuccess === 'loading'}
             onClick={() => setDispatchPopup(null)}
             className={`w-full py-2.5 font-bold text-sm rounded-xl transition-colors text-white ${
-              dispatchPopup?.isSuccess
-                ? 'bg-[#075E54] hover:bg-[#064E3B]'
-                : 'bg-slate-800 hover:bg-slate-900'
+              dispatchPopup?.isSuccess === 'loading'
+                ? 'bg-slate-300 cursor-not-allowed text-slate-500'
+                : dispatchPopup?.isSuccess
+                ? 'bg-[#075E54] hover:bg-[#064E3B] cursor-pointer'
+                : 'bg-slate-800 hover:bg-slate-900 cursor-pointer'
             }`}
           >
-            {dispatchPopup?.isSuccess ? 'OK, Got It' : 'Close'}
+            {dispatchPopup?.isSuccess === 'loading'
+              ? 'Verifying delivery...'
+              : dispatchPopup?.isSuccess
+              ? 'OK, Got It'
+              : 'Close'}
           </button>
         </div>
       </Modal>
