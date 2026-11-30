@@ -298,19 +298,31 @@ class CampaignViewSet(viewsets.ModelViewSet):
             if not client and not user.is_superadmin:
                 return Response({'error': 'Client profile not found.'}, status=status.HTTP_400_BAD_REQUEST)
 
-            # If superadmin without tenant, find or use provided tenant
+            # Admin login — resolve admin's OWN client, never fall through to a random client
             if not client:
                 client_id = request.data.get('client_id')
                 if client_id:
+                    # Admin sending on behalf of a specific client (e.g. from client management view)
                     client = Client.objects.filter(id=client_id).first()
-                if not client:
-                    client = Client.objects.first()
+
+                if not client and user.is_superadmin:
+                    # Admin sending from their OWN account — resolve Admin's platform client
+                    # Priority: WhatsApp account that has admin's number → its client
+                    admin_account = (
+                        WhatsAppAccount.objects.filter(phone_number__contains='99444', connection_status='CONNECTED').first()
+                        or WhatsAppAccount.objects.filter(phone_number__contains='99444').first()
+                    )
+                    if admin_account:
+                        client = admin_account.client
+                    else:
+                        # Fallback: find by platform owner name
+                        client = (
+                            Client.objects.filter(name__icontains='bit byte').first()
+                            or Client.objects.filter(name__icontains='admin').first()
+                        )
 
             if not client:
-                client, _ = Client.objects.get_or_create(
-                    name='BitByte Technologies',
-                    defaults={'slug': 'bitbyte-technologies', 'status': 'ACTIVE', 'phone_number': '+919944495366'}
-                )
+                return Response({'error': 'Admin client not configured. Please connect a WhatsApp account first.'}, status=status.HTTP_400_BAD_REQUEST)
 
             data = request.data
             recipient_type = data.get('recipient_type', 'TEST')  # 'TEST' or 'AUDIENCE'
