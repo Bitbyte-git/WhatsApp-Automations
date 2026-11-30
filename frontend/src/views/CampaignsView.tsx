@@ -22,10 +22,11 @@ import {
   CheckCheck,
   X,
   Layers,
+  FileText,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { api } from '../services/api';
-import { Campaign, Contact } from '../types';
+import { Campaign, Contact, MessageTemplate } from '../types';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
@@ -64,6 +65,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   // Service Type
   const [serviceType, setServiceType] = useState<'MARKETING' | 'UTILITY' | 'SERVICE'>(initialCategory);
 
+  // Meta Official Templates State
+  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<number | string>('');
+  const [templateVariables, setTemplateVariables] = useState<Record<string, string>>({});
+  const [headerMediaUrl, setHeaderMediaUrl] = useState<string>('');
+  const [documentFileName, setDocumentFileName] = useState<string>('Document.pdf');
+
   useEffect(() => {
     setServiceType(initialCategory);
   }, [initialCategory]);
@@ -95,11 +103,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     setLoading(true);
     try {
       const tenantParam = activeTenantId ? `client_id=${activeTenantId}` : '';
-      const [campRes, contRes, wallRes, imgRes] = await Promise.all([
+      const [campRes, contRes, wallRes, imgRes, tmplRes] = await Promise.all([
         api.getCampaigns(tenantParam),
         api.getContacts(tenantParam),
         api.getWallet(tenantParam),
         api.getMarketingImages().catch(() => ({ results: [] })),
+        api.getTemplates(tenantParam).catch(() => ({ results: [] })),
       ]);
       setCampaigns(campRes?.results || (Array.isArray(campRes) ? campRes : []));
       setContacts(contRes?.results || (Array.isArray(contRes) ? contRes : []));
@@ -107,6 +116,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         setWalletBalance(String(wallRes.balance));
       }
       setMarketingImages(imgRes?.results || []);
+      const tmplList: MessageTemplate[] = tmplRes?.results || (Array.isArray(tmplRes) ? tmplRes : []);
+      setTemplates(tmplList);
     } catch {
       // fallback
     } finally {
@@ -117,6 +128,30 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   useEffect(() => {
     loadData();
   }, [activeTenantId]);
+
+  // Filter templates for current service category
+  const filteredTemplates = templates.filter(
+    (t) => t.category === serviceType && (t.status === 'APPROVED' || !t.status || t.status === 'PENDING')
+  );
+
+  const selectedTemplate = templates.find((t) => String(t.id) === String(selectedTemplateId));
+  const variableMatches = selectedTemplate?.body_text ? selectedTemplate.body_text.match(/\{\{(\d+)\}\}/g) || [] : [];
+  const uniqueVars = Array.from(new Set(variableMatches.map((v) => v.replace(/[\{\}]/g, ''))));
+
+  // Auto-sync selected template on category change
+  useEffect(() => {
+    if (serviceType === 'SERVICE') {
+      setSelectedTemplateId('');
+      return;
+    }
+    const matching = templates.filter((t) => t.category === serviceType);
+    const approved = matching.find((t) => t.status === 'APPROVED') || matching[0];
+    if (approved) {
+      setSelectedTemplateId(approved.id);
+    } else {
+      setSelectedTemplateId('');
+    }
+  }, [serviceType, templates]);
 
   const handleAddButton = () => {
     if (newButtonText.trim() && buttons.length < 3) {
@@ -206,8 +241,18 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   };
 
   const handleQuickDispatch = async () => {
-    if (!message.trim()) {
-      setAlertError('Please enter your marketing offer message.');
+    if (serviceType === 'SERVICE' && !message.trim()) {
+      setAlertError('Please enter your customer service resolution message.');
+      return;
+    }
+    if (serviceType !== 'SERVICE' && !selectedTemplate && !message.trim()) {
+      setAlertError('Please select an approved Meta template or enter your message content.');
+      return;
+    }
+
+    const missingVars = uniqueVars.filter((v) => !templateVariables[v] || !templateVariables[v].trim());
+    if (serviceType !== 'SERVICE' && selectedTemplate && missingVars.length > 0 && deliveryMode === 'TEST') {
+      setAlertError(`Please fill in value for variable {{${missingVars[0]}}} before sending test.`);
       return;
     }
 
@@ -259,17 +304,26 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         marketingImages.find((img: any) => img.id === selectedImageId) ||
         (serviceType === 'MARKETING' && marketingImages.length === 1 ? marketingImages[0] : undefined);
 
+      const varsList = uniqueVars.map((v) => templateVariables[v] || '');
+
       const payload = {
         recipient_type: recipientType,
         message_category: serviceType,
         phone_number: testPhoneNumber.trim(),
         phone_numbers: audienceNumbers,
-        service_name: campaignTitle.trim() || 'Marketing Offer',
-        header_text: headerText.trim(),
-        message: message.trim(),
-        buttons: buttons.filter((b) => b.trim().length > 0),
-        footer_text: user?.client_details?.name || 'BitByte Platform',
-        image_url: selectedImg?.webp_url || selectedImg?.cloudinary_url || '',
+        service_name: campaignTitle.trim() || selectedTemplate?.name || (serviceType === 'UTILITY' ? 'Utility Notification' : 'Marketing Broadcast'),
+        template_id: selectedTemplate?.id,
+        template_name: selectedTemplate?.name,
+        template_variables: varsList,
+        header_text: headerText.trim() || selectedTemplate?.header_text || '',
+        header_media_url: headerMediaUrl || selectedImg?.webp_url || selectedImg?.cloudinary_url || '',
+        document_filename: documentFileName || 'Document.pdf',
+        message: message.trim() || selectedTemplate?.body_text || '',
+        buttons: (selectedTemplate?.buttons && selectedTemplate.buttons.length > 0)
+          ? selectedTemplate.buttons.map((b: any) => (typeof b === 'string' ? b : b.text || ''))
+          : buttons.filter((b) => b.trim().length > 0),
+        footer_text: selectedTemplate?.footer_text || user?.client_details?.name || 'BitByte Platform',
+        image_url: headerMediaUrl || selectedImg?.webp_url || selectedImg?.cloudinary_url || '',
       };
 
       const res = await api.quickBroadcast(payload);
@@ -427,11 +481,59 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             {serviceType === 'UTILITY'
-              ? 'Dispatch instant transactional alerts, invoices, order confirmations, and delivery updates (Meta rate: ~₹0.14/msg).'
+              ? 'Dispatch instant transactional alerts, invoices, order confirmations, and delivery updates (Meta rate: ₹0.12/msg).'
               : serviceType === 'SERVICE'
-              ? 'Handle 24-hour customer support replies and user-initiated inquiries (Meta rate: Free window / ~₹0.29/conv).'
-              : 'Broadcast high-converting promotional offers, festival sales, and product announcements with posters and CTA buttons.'}
+              ? 'Handle 24-hour customer support replies and user-initiated inquiries (Meta rate: ₹0.00 first 1,000 monthly / then ₹0.29).'
+              : 'Broadcast high-converting promotional offers, festival sales, and product announcements with posters and CTA buttons (Meta rate: ₹0.86/msg).'}
           </p>
+
+          {/* Category Switcher Tabs */}
+          <div className="flex flex-wrap items-center gap-2 pt-3">
+            <button
+              type="button"
+              onClick={() => setServiceType('MARKETING')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                serviceType === 'MARKETING'
+                  ? 'bg-[#075E54] text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              <span>📢 Marketing Broadcast</span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${serviceType === 'MARKETING' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
+                ₹0.86
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setServiceType('UTILITY')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                serviceType === 'UTILITY'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              <span>⚡ Utility Notification</span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${serviceType === 'UTILITY' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
+                ₹0.12
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setServiceType('SERVICE')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                serviceType === 'SERVICE'
+                  ? 'bg-purple-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              <span>💬 Customer Service</span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${serviceType === 'SERVICE' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
+                ₹0.00 Free
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Live Status Pill */}
@@ -472,133 +574,190 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column (7 cols): Compose Form */}
         <div className="lg:col-span-7 space-y-6">
-          {/* Campaign Details */}
+          {/* Campaign Details & Official Meta Template */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-3">
-              1. Campaign Information
-            </h2>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  {serviceType === 'UTILITY' ? 'Update Title *' : serviceType === 'SERVICE' ? 'Reply Subject *' : 'Campaign Title *'}
-                </label>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                <span>1. Message & Official Meta Template</span>
+              </h2>
+              {serviceType !== 'SERVICE' && onNavigate && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (serviceType === 'UTILITY') {
-                      setCampaignTitle('Payment Confirmation - Order #BB-1042');
-                      setHeaderText('');
-                      setButtons([]);
-                      setMessage('Order #BB-1042 (Rs. 2,499) - Paid via UPI. Invoice generated and shared to your registered email.');
-                    } else if (serviceType === 'SERVICE') {
-                      setCampaignTitle('Customer Support Reply');
-                      setHeaderText('BitByte Support Team');
-                      setMessage('Hello! Thank you for contacting BitByte Technologies. Our team is ready to assist you with Web App, Mobile App, E-Commerce & Digital Marketing solutions.');
-                    } else {
-                      setCampaignTitle('BitByte Digital Solutions Offer');
-                      setHeaderText('Special Announcement');
-                      setMessage('Scale Your Business with BitByte Technologies!\nCustom Web App, Mobile App, E-Commerce & Digital Marketing solutions.');
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#075E54] hover:text-[#064e46] bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200/60 transition-colors"
+                  onClick={() => onNavigate('templates')}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#075E54] hover:text-[#064E3B] bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 transition-colors"
                 >
-                  <Sparkles className="w-3 h-3" />
-                  <span>Fill {serviceType === 'UTILITY' ? 'Utility' : serviceType === 'SERVICE' ? 'Service' : 'Marketing'} Sample</span>
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>+ Create Meta Template</span>
                 </button>
-              </div>
-              <input
-                type="text"
-                value={campaignTitle}
-                onChange={(e) => setCampaignTitle(e.target.value)}
-                placeholder={
-                  serviceType === 'UTILITY'
-                    ? 'e.g. Payment Receipt / Project Update'
-                    : serviceType === 'SERVICE'
-                    ? 'e.g. Customer Support Reply'
-                    : 'e.g. Festive Offer Announcement'
-                }
-                className="w-full px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54]"
-              />
+              )}
             </div>
 
-            {serviceType === 'MARKETING' && (
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Header Text (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={headerText}
-                  onChange={(e) => setHeaderText(e.target.value)}
-                  placeholder="e.g. Special Festive Announcement"
-                  className="w-full px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54]"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Message Content *
-              </label>
-              <textarea
-                rows={5}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder={
-                  serviceType === 'UTILITY'
-                    ? 'Type your Utility update here (e.g. Payment confirmed, Invoice generated, Order dispatched — NO promotional offers)...'
-                    : serviceType === 'SERVICE'
-                    ? 'Type your customer care resolution here (Free tier — works within 24h of customer message)...'
-                    : 'Type your WhatsApp marketing broadcast message here...'
-                }
-                className="w-full p-3.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54] leading-relaxed text-slate-800"
-              />
-            </div>
-
-            {/* Buttons Builder (ONLY for Marketing Broadcasts) */}
-            {serviceType === 'MARKETING' && (
-              <div className="space-y-3 pt-2">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  Action Buttons (Optional, up to 3)
-                </label>
-
-                {buttons.length < 3 && (
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="text"
-                      value={newButtonText}
-                      maxLength={25}
-                      onChange={(e) => setNewButtonText(e.target.value)}
-                      placeholder="Enter button label..."
-                      className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54]"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddButton}
-                      className="px-4 py-2 bg-[#075E54] hover:bg-[#064E3B] text-white rounded-xl text-xs font-bold transition-colors"
-                    >
-                      Add
-                    </button>
+            {/* If NOT SERVICE -> Official Meta Template Selection */}
+            {serviceType !== 'SERVICE' ? (
+              <div className="space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      Select Approved Meta Template ({filteredTemplates.length} available) *
+                    </label>
+                    <span className="text-[10px] font-bold text-[#075E54] bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
+                      Official Meta Cloud API
+                    </span>
                   </div>
-                )}
+                  <select
+                    value={selectedTemplateId}
+                    onChange={(e) => setSelectedTemplateId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs font-semibold border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54] bg-white shadow-2xs"
+                  >
+                    {filteredTemplates.length === 0 ? (
+                      <option value="">No approved {serviceType.toLowerCase()} templates found</option>
+                    ) : (
+                      filteredTemplates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} (Approved · {t.language} · Header: {t.header_type})
+                        </option>
+                      ))
+                    )}
+                    <option value="CUSTOM_FALLBACK">-- Custom / Quick Free-Text Message --</option>
+                  </select>
+                </div>
 
-                {buttons.length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    {buttons.map((btn, idx) => (
-                      <div key={idx} className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                        <span className="font-semibold text-slate-800">{idx + 1}. {btn}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveButton(idx)}
-                          className="text-slate-400 hover:text-rose-600 p-0.5 rounded"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                {/* Selected Template Specs Card */}
+                {selectedTemplate && selectedTemplateId !== 'CUSTOM_FALLBACK' && (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono font-bold text-slate-900">{selectedTemplate.name}</span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                          <CheckCircle className="w-3 h-3" />
+                          Approved by Meta
+                        </span>
                       </div>
-                    ))}
+                      <span className="text-[10px] font-bold text-slate-500 uppercase">{selectedTemplate.language}</span>
+                    </div>
+
+                    <div className="text-xs text-slate-700 bg-white p-3 rounded-lg border border-slate-200 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
+                      {selectedTemplate.body_text}
+                    </div>
+
+                    {selectedTemplate.footer_text && (
+                      <p className="text-[10px] text-slate-400 italic">
+                        Footer: {selectedTemplate.footer_text}
+                      </p>
+                    )}
+
+                    {selectedTemplate.buttons && selectedTemplate.buttons.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {selectedTemplate.buttons.map((b: any, bi: number) => (
+                          <span key={bi} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white text-[#075E54] border border-emerald-200 shadow-2xs">
+                            <ExternalLink className="w-3 h-3" />
+                            <span>{typeof b === 'string' ? b : b.text || 'Button'}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
+
+                {/* Dynamic Variables Input Section */}
+                {selectedTemplate && selectedTemplateId !== 'CUSTOM_FALLBACK' && uniqueVars.length > 0 && (
+                  <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-3">
+                    <h3 className="text-xs font-bold text-[#075E54] uppercase tracking-wider flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#075E54]" />
+                      <span>Template Variables ({uniqueVars.length} Required Placeholders)</span>
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {uniqueVars.map((vNum) => (
+                        <div key={vNum} className="space-y-1">
+                          <label className="text-[11px] font-bold text-slate-700">
+                            Variable &#123;&#123;{vNum}&#125;&#125; Value *
+                          </label>
+                          <input
+                            type="text"
+                            value={templateVariables[vNum] || ''}
+                            onChange={(e) => setTemplateVariables({ ...templateVariables, [vNum]: e.target.value })}
+                            placeholder={`Value for {{${vNum}}} (e.g. ${vNum === '1' ? 'Customer Name' : vNum === '2' ? 'Order #BB-1042' : '₹499'})`}
+                            className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#075E54]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Header Media if DOCUMENT */}
+                {selectedTemplate && selectedTemplate.header_type === 'DOCUMENT' && (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      Header PDF Document URL (HTTPS) *
+                    </label>
+                    <input
+                      type="url"
+                      value={headerMediaUrl}
+                      onChange={(e) => setHeaderMediaUrl(e.target.value)}
+                      placeholder="https://example.com/invoice.pdf"
+                      className="w-full px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+                    />
+                  </div>
+                )}
+
+                {/* Custom Fallback Box */}
+                {(selectedTemplateId === 'CUSTOM_FALLBACK' || !selectedTemplate) && (
+                  <div className="space-y-3 pt-2">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                        Campaign Title *
+                      </label>
+                      <input
+                        type="text"
+                        value={campaignTitle}
+                        onChange={(e) => setCampaignTitle(e.target.value)}
+                        placeholder="e.g. Special Offer Announcement"
+                        className="w-full px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                        Message Content *
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={message}
+                        onChange={(e) => setMessage(e.target.value)}
+                        placeholder="Type your WhatsApp message..."
+                        className="w-full p-3.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* SERVICE TYPE COMPOSE (Customer Support 24h Window) */
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Customer Care Subject / Ticket *
+                  </label>
+                  <input
+                    type="text"
+                    value={campaignTitle}
+                    onChange={(e) => setCampaignTitle(e.target.value)}
+                    placeholder="e.g. Customer Support Reply / Ticket #204"
+                    className="w-full px-3.5 py-2 text-xs font-semibold border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Resolution Message * (Free tier within 24h window)
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Hello! Thank you for contacting our support team. Here is the update on your request..."
+                    className="w-full p-3.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#075E54] leading-relaxed"
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -1044,25 +1203,74 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                 {/* Message Bubble */}
                 {(() => {
                   const previewImg = marketingImages.find((img: any) => img.id === selectedImageId);
+                  const activeHeaderImg = headerMediaUrl || previewImg?.webp_url || previewImg?.cloudinary_url;
+
+                  // Compute live message text with variables filled in
+                  let liveBody = '';
+                  if (serviceType === 'SERVICE') {
+                    liveBody = message || 'Your customer care resolution message will appear here...';
+                  } else if (selectedTemplate && selectedTemplateId !== 'CUSTOM_FALLBACK') {
+                    liveBody = selectedTemplate.body_text;
+                    uniqueVars.forEach((v) => {
+                      const userVal = templateVariables[v];
+                      liveBody = liveBody.replace(
+                        new RegExp(`\\{\\{${v}\\}\\}`, 'g'),
+                        userVal ? `*${userVal}*` : `{{${v}}}`
+                      );
+                    });
+                  } else {
+                    liveBody = message || 'Your broadcast message preview will appear here...';
+                  }
+
+                  const activeHeaderText = (selectedTemplate?.header_text || headerText || '').trim();
+                  const activeFooterText = (selectedTemplate?.footer_text || (serviceType === 'SERVICE' ? 'BitByte Support' : '')).trim();
+
+                  // Buttons to render
+                  const activeButtons = (selectedTemplate?.buttons && selectedTemplate.buttons.length > 0)
+                    ? selectedTemplate.buttons.map((b: any) => (typeof b === 'string' ? b : b.text || ''))
+                    : buttons;
+
                   return (
                     <div className="bg-white rounded-2xl rounded-tl-xs p-2.5 shadow-sm max-w-[92%] border border-slate-200/60 space-y-2">
-                      {previewImg && (
+                      {/* Media Header */}
+                      {selectedTemplate?.header_type === 'IMAGE' && activeHeaderImg && (
+                        <img
+                          src={activeHeaderImg}
+                          alt="Template Header"
+                          className="w-full h-36 object-cover rounded-xl"
+                        />
+                      )}
+                      {selectedTemplate?.header_type === 'DOCUMENT' && (
+                        <div className="flex items-center gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs font-semibold">
+                          <FileText className="w-5 h-5 text-rose-500" />
+                          <span className="truncate">{documentFileName || 'Document.pdf'}</span>
+                        </div>
+                      )}
+                      {/* Fallback image if custom mode */}
+                      {(!selectedTemplate || selectedTemplate.header_type === 'NONE') && previewImg && (
                         <img
                           src={previewImg.webp_url || previewImg.cloudinary_url}
                           alt={previewImg.name}
                           className="w-full h-36 object-cover rounded-xl"
                         />
                       )}
+
                       <div className="px-1 space-y-1.5">
-                        {headerText && (
+                        {activeHeaderText && (
                           <div className="font-bold text-xs text-slate-900 border-b border-slate-100 pb-1">
-                            {headerText}
+                            {activeHeaderText}
                           </div>
                         )}
 
                         <div className="text-[11px] text-slate-800 whitespace-pre-wrap leading-relaxed">
-                          {message || 'Your broadcast message preview will appear here...'}
+                          {liveBody}
                         </div>
+
+                        {activeFooterText && (
+                          <div className="text-[10px] text-slate-400 italic">
+                            {activeFooterText}
+                          </div>
+                        )}
 
                         <div className="flex items-center justify-end space-x-1 text-[9px] text-slate-400 pt-0.5">
                           <span>12:00 PM</span>
@@ -1074,19 +1282,27 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                 })()}
 
                 {/* Buttons */}
-                {buttons.length > 0 && (
-                  <div className="space-y-1.5 max-w-[92%]">
-                    {buttons.map((btn, idx) => (
-                      <div
-                        key={idx}
-                        className="bg-white py-2 px-3 rounded-xl border border-slate-200 text-[#075E54] text-xs font-bold flex items-center justify-center space-x-1.5 shadow-2xs"
-                      >
-                        <span>{btn}</span>
-                        <ExternalLink className="w-3 h-3 text-[#075E54]/70" />
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {(() => {
+                  const activeButtons = (selectedTemplate?.buttons && selectedTemplate.buttons.length > 0)
+                    ? selectedTemplate.buttons.map((b: any) => (typeof b === 'string' ? b : b.text || ''))
+                    : buttons;
+
+                  if (!activeButtons || activeButtons.length === 0) return null;
+
+                  return (
+                    <div className="space-y-1.5 max-w-[92%]">
+                      {activeButtons.map((btn: string, idx: number) => (
+                        <div
+                          key={idx}
+                          className="bg-white py-2 px-3 rounded-xl border border-slate-200 text-[#075E54] text-xs font-bold flex items-center justify-center space-x-1.5 shadow-2xs"
+                        >
+                          <span>{btn}</span>
+                          <ExternalLink className="w-3 h-3 text-[#075E54]/70" />
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>

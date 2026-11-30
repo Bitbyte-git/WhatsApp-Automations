@@ -19,6 +19,7 @@ import {
   Info,
   X,
   MessageSquare,
+  Plus,
 } from 'lucide-react';
 import { InboxListSkeleton, ChatMessagesSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
@@ -40,6 +41,13 @@ export const InboxView: React.FC = () => {
   const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [toast, setToast] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+
+  // New Chat Modal State
+  const [newChatModalOpen, setNewChatModalOpen] = useState(false);
+  const [newChatPhone, setNewChatPhone] = useState('');
+  const [newChatName, setNewChatName] = useState('');
+  const [newChatMessage, setNewChatMessage] = useState('');
+  const [startingChat, setStartingChat] = useState(false);
 
   // Template Modal State
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
@@ -243,6 +251,48 @@ export const InboxView: React.FC = () => {
     }
   };
 
+  // Start New Chat with a Phone Number
+  const handleStartNewChat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newChatPhone.trim() || startingChat) return;
+    setStartingChat(true);
+    setToast(null);
+
+    try {
+      let cleanPhone = newChatPhone.replace(/[^0-9+]/g, '');
+      if (!cleanPhone.startsWith('+') && cleanPhone.length === 10) {
+        cleanPhone = '+91' + cleanPhone;
+      }
+
+      const accId = selectedAccountId || accounts[0]?.id;
+
+      const res = await api.sendMessage({
+        whatsapp_account_id: accId,
+        to_phone_number: cleanPhone,
+        content: newChatMessage.trim() || 'Hello! Thank you for connecting with us.',
+        message_type: 'TEXT',
+      });
+
+      if (res.success) {
+        setNewChatModalOpen(false);
+        setNewChatPhone('');
+        setNewChatName('');
+        setNewChatMessage('');
+        setToast({ type: 'success', text: `Chat started successfully with ${cleanPhone}!` });
+        await loadConversations();
+      } else {
+        setToast({
+          type: 'error',
+          text: res.error || 'Failed to start chat. For new contacts, please send an approved Meta Template first.',
+        });
+      }
+    } catch (err: any) {
+      setToast({ type: 'error', text: err.message || 'Error starting new chat session.' });
+    } finally {
+      setStartingChat(false);
+    }
+  };
+
   return (
     <div className="space-y-3">
       {/* Toast Notification */}
@@ -279,19 +329,31 @@ export const InboxView: React.FC = () => {
           <div className="p-3.5 border-b border-gray-100 bg-gray-50/70">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center space-x-2">
-                <h3 className="text-sm font-bold text-gray-900">WhatsApp Inbox</h3>
+                <h3 className="text-sm font-bold text-gray-900">Live Chat</h3>
                 <span className="flex items-center space-x-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Live</span>
+                  <span>Real-Time</span>
                 </span>
               </div>
-              <button
-                onClick={() => loadConversations()}
-                className="p-1 text-gray-400 hover:text-emerald-700 rounded transition-colors"
-                title="Refresh messages now"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  onClick={() => setNewChatModalOpen(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-lg transition-colors shadow-2xs cursor-pointer"
+                  title="Start a new WhatsApp chat with any phone number"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Chat</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => loadConversations()}
+                  className="p-1.5 text-gray-400 hover:text-emerald-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                  title="Refresh messages now"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
             <div className="relative mb-2">
@@ -636,6 +698,108 @@ export const InboxView: React.FC = () => {
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Start New Chat Modal */}
+      {newChatModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-fade-in backdrop-blur-xs">
+          <div className="bg-white rounded-3xl shadow-2xl border border-gray-100 max-w-md w-full overflow-hidden flex flex-col">
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#075E54] flex items-center justify-center font-bold">
+                  <MessageSquare className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-gray-900">Start New WhatsApp Chat</h3>
+                  <p className="text-[11px] text-gray-500">Initiate a live 1-on-1 WhatsApp chat with a contact</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewChatModalOpen(false)}
+                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleStartNewChat} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  Customer WhatsApp Number *
+                </label>
+                <div className="relative">
+                  <Smartphone className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type="tel"
+                    required
+                    value={newChatPhone}
+                    onChange={(e) => setNewChatPhone(e.target.value)}
+                    placeholder="e.g. 9876543210 or +91 98765 43210"
+                    className="w-full pl-9 pr-3 py-2 text-xs font-semibold border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+                  />
+                </div>
+                <p className="text-[10px] text-gray-400 mt-1">
+                  Include 10 digits with optional country code (+91).
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  Customer Name (Optional)
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={newChatName}
+                    onChange={(e) => setNewChatName(e.target.value)}
+                    placeholder="e.g. Rajesh Kumar"
+                    className="w-full pl-9 pr-3 py-2 text-xs font-semibold border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  Initial Message *
+                </label>
+                <textarea
+                  rows={3}
+                  value={newChatMessage}
+                  onChange={(e) => setNewChatMessage(e.target.value)}
+                  placeholder="Hello! Thank you for contacting our customer service. How may we assist you today?"
+                  className="w-full p-3 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54] leading-relaxed"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed flex items-start gap-2">
+                <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  Tip: For customers who haven't messaged you recently, sending an approved Meta Template is recommended to ensure 100% delivery.
+                </span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setNewChatModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-gray-600 hover:text-gray-900 rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={startingChat}
+                  className="px-5 py-2 bg-[#075E54] hover:bg-[#064E3B] text-white text-xs font-bold rounded-xl shadow-sm transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{startingChat ? 'Starting...' : 'Start Chat'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -426,18 +426,30 @@ class CampaignViewSet(viewsets.ModelViewSet):
             )
             infisq_client = InfisqWhatsAppClient()
 
-            preferred_tpl_name = (
-                'bitbyte_utility_update' if message_category == 'UTILITY'
-                else 'bitbyte_offer' if message_category == 'MARKETING'
-                else 'quick_service_broadcast'
-            )
-            template = (
-                MessageTemplate.objects.filter(client=client, name=preferred_tpl_name).first()
-                or MessageTemplate.objects.filter(client=client, category=message_category).first()
-                or MessageTemplate.objects.filter(name=preferred_tpl_name).first()
-                or MessageTemplate.objects.filter(client=client).first()
-                or MessageTemplate.objects.first()
-            )
+            # Resolve Template
+            template_id = data.get('template_id')
+            template_variables = data.get('template_variables', [])
+            header_media_url = str(data.get('header_media_url', '') or image_url).strip()
+
+            template = None
+            if template_id:
+                template = MessageTemplate.objects.filter(id=template_id, client=client).first() or MessageTemplate.objects.filter(id=template_id).first()
+
+            if not template and message_category != 'SERVICE':
+                preferred_tpl_name = (
+                    'bitbyte_utility_update' if message_category == 'UTILITY'
+                    else 'bitbyte_offer' if message_category == 'MARKETING'
+                    else 'quick_service_broadcast'
+                )
+                template = (
+                    MessageTemplate.objects.filter(client=client, name=preferred_tpl_name).first()
+                    or MessageTemplate.objects.filter(client=client, category=message_category, status='APPROVED').first()
+                    or MessageTemplate.objects.filter(category=message_category, status='APPROVED').first()
+                    or MessageTemplate.objects.filter(name=preferred_tpl_name).first()
+                    or MessageTemplate.objects.filter(client=client).first()
+                    or MessageTemplate.objects.first()
+                )
+
             if not template:
                 template, _ = MessageTemplate.objects.get_or_create(
                     client=client,
@@ -458,7 +470,11 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 name=campaign_name,
                 status='IN_PROGRESS',
                 total_recipients=len(recipients_list),
-                template_params={'message_category': message_category},
+                template_params={
+                    'message_category': message_category,
+                    'template_id': template.id if template else None,
+                    'template_name': template.name if template else None,
+                },
             )
 
             sent_count = 0
@@ -470,7 +486,6 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 res = None
 
                 if meta_client.is_configured:
-                    # Direct Meta Cloud API Dispatch (Official Method)
                     formatted_body = message_body
                     if button_labels:
                         formatted_body += '\n\n*Quick Actions:*\n' + '\n'.join([f'[{i+1}] {btn}' for i, btn in enumerate(button_labels)])
@@ -503,19 +518,56 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                 to_phone_number=cleaned_phone,
                                 text_content=full_message
                             )
+                    elif template and template.status == 'APPROVED' and template.name not in ['bitbyte_utility_update', 'bitbyte_offer', 'quick_service_broadcast']:
+                        # Official Meta Approved Template Dispatch
+                        components = []
+                        if template.header_type in ['IMAGE', 'DOCUMENT', 'VIDEO'] and header_media_url:
+                            param_type = template.header_type.lower()
+                            media_param = {'link': header_media_url}
+                            if param_type == 'document':
+                                media_param['filename'] = data.get('document_filename', 'Document.pdf')
+                            components.append({
+                                'type': 'header',
+                                'parameters': [{'type': param_type, param_type: media_param}]
+                            })
+                        elif template.header_type == 'TEXT' and (header_text or data.get('header_variable')):
+                            components.append({
+                                'type': 'header',
+                                'parameters': [{'type': 'text', 'text': str(data.get('header_variable') or header_text)}]
+                            })
+
+                        # Body variables
+                        body_vals = []
+                        if isinstance(template_variables, list):
+                            body_vals = [str(v) for v in template_variables]
+                        elif isinstance(template_variables, dict):
+                            body_vals = [str(template_variables[k]) for k in sorted(template_variables.keys(), key=lambda x: int(x) if str(x).isdigit() else 99)]
+
+                        if body_vals:
+                            components.append({
+                                'type': 'body',
+                                'parameters': [{'type': 'text', 'text': v} for v in body_vals]
+                            })
+
+                        res = meta_client.send_template_message(
+                            to_phone_number=cleaned_phone,
+                            template_name=template.name,
+                            language_code=template.language or 'en_US',
+                            components=components if components else None
+                        )
                     elif message_category == 'UTILITY':
-                        # Utility Template Dispatch (~₹0.14/msg) — always use approved template so cold/24h+ numbers receive it
+                        # Utility Template Dispatch (~₹0.12/msg)
                         res = meta_client.send_utility_update_template(
                             to_phone_number=cleaned_phone,
                             body_text=formatted_body,
                             image_url=image_url if image_url else None
                         )
                     else:
-                        # Marketing Broadcast (Default) — always use approved bitbyte_offer template so new/24h+ numbers receive it
+                        # Marketing Broadcast (Default)
                         if not image_url:
                             res = {
                                 'success': False,
-                                'error': 'Marketing template (bitbyte_offer) requires an image. Please upload/select 1 image in section 1b before sending to new numbers.'
+                                'error': 'Marketing template requires an image or select an approved template.'
                             }
                         else:
                             res = meta_client.send_marketing_offer_template(

@@ -100,14 +100,7 @@ export const OverviewView: React.FC<{ onNavigate: (tab: string) => void }> = ({ 
             className="px-4 py-2.5 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-md shadow-emerald-950/10 transition-all flex items-center gap-2 cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
-            <span>Open Team Inbox</span>
-          </button>
-          <button
-            onClick={() => onNavigate('whatsapp-accounts')}
-            className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl shadow-2xs transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <Smartphone className="w-3.5 h-3.5 text-slate-500" />
-            <span>WhatsApp Accounts</span>
+            <span>Open Live Chat / Team Inbox</span>
           </button>
         </div>
       </div>
