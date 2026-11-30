@@ -224,6 +224,8 @@ export const TemplatesView: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    // Auto-sync from Meta in background so local statuses & categories match Meta in real time
+    api.syncTemplatesFromMeta({}).then(() => loadData()).catch(() => {});
   }, [activeTenantId, search, categoryFilter]);
 
   const handleSyncFromMeta = async () => {

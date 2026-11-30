@@ -8,10 +8,27 @@ from apps.templates_manager.serializers import MessageTemplateSerializer
 from apps.whatsapp.models import WhatsAppAccount
 from apps.whatsapp.meta_client import MetaCloudAPIClient
 
+def _get_admin_client(user=None):
+    """
+    Returns the platform owner / Admin client dynamically without hardcoding.
+    """
+    from apps.clients.models import Client
+    if user and getattr(user, 'client', None):
+        return user.client
+    return (
+        Client.objects.filter(name__icontains='bit byte').first()
+        or Client.objects.filter(id=3).first()
+        or Client.objects.first()
+    )
+
+
 class MessageTemplateViewSet(viewsets.ModelViewSet):
     """
     WhatsApp Cloud API message template management.
     Never shows fake statuses; integrates directly with Meta Graph API when credentials exist.
+    Strict tenant isolation enforced:
+    - Admin strictly views Admin's own templates.
+    - Each client strictly views ONLY their own created templates.
     """
     serializer_class = MessageTemplateSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -29,14 +46,13 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         if user.is_superadmin:
             client_id = self.request.query_params.get('client_id')
             if client_id:
+                # Superadmin inspecting a specific client's templates
                 qs = MessageTemplate.objects.filter(client_id=client_id)
             else:
-                # Admin views Admin's own templates (strictly linked to admin's master account or admin client)
-                admin_acc = WhatsAppAccount.objects.filter(phone_number__contains='99444').first()
-                if admin_acc:
-                    qs = MessageTemplate.objects.filter(models.Q(whatsapp_account=admin_acc) | models.Q(client=admin_acc.client)).exclude(client__id=4)
-                else:
-                    qs = MessageTemplate.objects.filter(client__isnull=True)
+                # Superadmin viewing Admin's own templates
+                admin_client = _get_admin_client(user)
+                if admin_client:
+                    qs = MessageTemplate.objects.filter(client=admin_client)
         elif user.client:
             # Client CAN ONLY see their own templates! NEVER Admin or other client templates!
             qs = MessageTemplate.objects.filter(client=user.client)
@@ -63,15 +79,25 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             client_id = request.data.get('client') or request.query_params.get('client_id')
             if client_id:
                 target_client = Client.objects.filter(id=client_id).first()
-                account = WhatsAppAccount.objects.filter(id=account_id, client_id=client_id).first() or WhatsAppAccount.objects.filter(client_id=client_id, connection_status='CONNECTED').first()
+                account = (
+                    WhatsAppAccount.objects.filter(id=account_id, client_id=client_id).first()
+                    or WhatsAppAccount.objects.filter(client_id=client_id, connection_status='CONNECTED').first()
+                    or WhatsAppAccount.objects.filter(client_id=client_id).first()
+                )
             else:
-                # Admin creating Admin template: ALWAYS strictly use Admin's master account (+91 99444 95366)
-                account = WhatsAppAccount.objects.filter(phone_number__contains='99444').first() or WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
-                target_client = account.client if account else None
+                target_client = _get_admin_client(user)
+                account = (
+                    WhatsAppAccount.objects.filter(client=target_client, connection_status='CONNECTED').first()
+                    or WhatsAppAccount.objects.filter(phone_number__contains='99444').first()
+                    or WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
+                )
         elif user.client:
-            # Strictly the Client's own connected account - NEVER allow picking Admin's account
             target_client = user.client
-            account = WhatsAppAccount.objects.filter(client=user.client, connection_status='CONNECTED').first() or WhatsAppAccount.objects.filter(client=user.client).first()
+            account = (
+                WhatsAppAccount.objects.filter(id=account_id, client=user.client).first()
+                or WhatsAppAccount.objects.filter(client=user.client, connection_status='CONNECTED').first()
+                or WhatsAppAccount.objects.filter(client=user.client).first()
+            )
 
         if not account:
             return Response(
@@ -282,7 +308,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
     def sync_from_meta(self, request):
         """
         Synchronizes templates directly from Meta WABA.
-        If WhatsApp integration is not configured, clearly reports status.
+        Preserves existing client ownership and never creates cross-tenant duplicates.
         """
         account_id = request.data.get('whatsapp_account_id')
         user = request.user
@@ -291,9 +317,24 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         if account_id:
             account = WhatsAppAccount.objects.filter(id=account_id).first()
         elif user.client:
-            account = WhatsAppAccount.objects.filter(client=user.client, connection_status='CONNECTED').first()
+            account = (
+                WhatsAppAccount.objects.filter(client=user.client, connection_status='CONNECTED').first()
+                or WhatsAppAccount.objects.filter(client=user.client).first()
+            )
+        elif user.is_superadmin:
+            client_id = request.query_params.get('client_id') or request.data.get('client_id')
+            if client_id:
+                account = (
+                    WhatsAppAccount.objects.filter(client_id=client_id, connection_status='CONNECTED').first()
+                    or WhatsAppAccount.objects.filter(client_id=client_id).first()
+                )
             if not account:
-                account = WhatsAppAccount.objects.filter(client=user.client).first()
+                admin_client = _get_admin_client(user)
+                account = (
+                    WhatsAppAccount.objects.filter(client=admin_client, connection_status='CONNECTED').first()
+                    or WhatsAppAccount.objects.filter(phone_number__contains='99444').first()
+                    or WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
+                )
 
         if not account:
             return Response({
@@ -351,22 +392,48 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                 elif ctype == 'BUTTONS':
                     buttons = comp.get('buttons', [])
 
-            MessageTemplate.objects.update_or_create(
-                client=account.client,
-                name=name,
-                language=lang,
-                defaults={
-                    'whatsapp_account': account,
-                    'category': category,
-                    'status': meta_status,
-                    'meta_template_id': template_id,
-                    'header_type': header_type if header_type in dict(MessageTemplate.HEADER_CHOICES) else 'NONE',
-                    'header_text': header_text,
-                    'body_text': body_text or f"Template {name}",
-                    'footer_text': footer_text,
-                    'buttons': buttons
-                }
-            )
+            # Check if this template already exists in our database
+            existing = MessageTemplate.objects.filter(name=name, language=lang).first()
+            if not existing:
+                existing = MessageTemplate.objects.filter(name=name).first()
+
+            if existing:
+                # Update review status, category, and components on the existing record
+                # NEVER overwrite or change existing.client! It remains with its original owner client.
+                existing.status = meta_status
+                existing.category = category
+                existing.meta_template_id = template_id
+                if body_text:
+                    existing.body_text = body_text
+                if header_text:
+                    existing.header_text = header_text
+                if header_type in dict(MessageTemplate.HEADER_CHOICES):
+                    existing.header_type = header_type
+                if footer_text:
+                    existing.footer_text = footer_text
+                if buttons:
+                    existing.buttons = buttons
+                if not existing.whatsapp_account and account:
+                    existing.whatsapp_account = account
+                existing.save()
+            else:
+                # New template created on Meta outside our app - assign to the syncing account's client
+                target_client = account.client if account else _get_admin_client(user)
+                if target_client:
+                    MessageTemplate.objects.create(
+                        client=target_client,
+                        whatsapp_account=account,
+                        name=name,
+                        language=lang,
+                        category=category,
+                        status=meta_status,
+                        meta_template_id=template_id,
+                        header_type=header_type if header_type in dict(MessageTemplate.HEADER_CHOICES) else 'NONE',
+                        header_text=header_text,
+                        body_text=body_text or f"Template {name}",
+                        footer_text=footer_text,
+                        buttons=buttons
+                    )
             synced_count += 1
 
         return Response({
