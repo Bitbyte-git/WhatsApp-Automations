@@ -13,6 +13,7 @@ export interface User {
     slug: string;
     status: string;
   };
+  client_name?: string;
   is_active: boolean;
   date_joined: string;
 }
@@ -38,6 +39,7 @@ export interface Client {
 
 export interface WhatsAppAccount {
   id: number;
+  name?: string;
   client: number;
   client_name?: string;
   business_name: string;

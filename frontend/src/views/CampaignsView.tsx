@@ -609,11 +609,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center space-x-2">
                 <ImageIcon className="w-4 h-4 text-[#075E54]" />
-                <span>
-                  {serviceType === 'SERVICE'
-                    ? '1b. Reply Image / Poster (Optional)'
-                    : '1b. Marketing Image (Optional)'}
-                </span>
+                <span>1b. Marketing Image (Optional)</span>
               </h2>
               <span className="text-[11px] text-slate-400 font-medium">{marketingImages.length}/3 images</span>
             </div>

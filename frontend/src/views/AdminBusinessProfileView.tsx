@@ -275,6 +275,7 @@ Scalable technology engineered to grow your business.`;
       const res = await api.requestDisplayNameChange({
         new_display_name: updated,
         account_id: selectedAccountId,
+        phone_number: phoneNumber,
       });
 
       setBusinessName(updated);
@@ -453,17 +454,28 @@ Scalable technology engineered to grow your business.`;
                     Verified Business Name
                   </label>
                   {!isEditingName ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTempName(businessName);
-                        setIsEditingName(true);
-                      }}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-0.5 rounded-lg border border-emerald-200 transition-colors"
-                    >
-                      <Edit3 className="w-3 h-3 text-emerald-600" />
-                      <span>Edit Name</span>
-                    </button>
+                    nameStatus === 'PENDING_REVIEW' ? (
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200"
+                        title="Name verification is in progress on Meta. Next edit can be made once Meta completes review."
+                      >
+                        <Clock className="w-3 h-3 text-amber-600 animate-pulse" />
+                        <span>In Review on Meta</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={loading || !selectedAccountId}
+                        onClick={() => {
+                          setTempName(businessName);
+                          setIsEditingName(true);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 px-2.5 py-0.5 rounded-lg border border-emerald-200 transition-colors"
+                      >
+                        <Edit3 className="w-3 h-3 text-emerald-600" />
+                        <span>Edit Name</span>
+                      </button>
+                    )
                   ) : (
                     <div className="flex items-center gap-1.5">
                       <button
@@ -501,11 +513,17 @@ Scalable technology engineered to grow your business.`;
                   {!isEditingName && (
                     <div className="absolute right-3 top-2.5">
                       {nameStatus === 'PENDING_REVIEW' ? (
-                        <Clock className="w-4 h-4 text-amber-500 animate-pulse" title="Under Review by Meta" />
+                        <span title="Under Review by Meta">
+                          <Clock className="w-4 h-4 text-amber-500 animate-pulse" />
+                        </span>
                       ) : nameStatus === 'DECLINED' ? (
-                        <AlertCircle className="w-4 h-4 text-rose-500" title="Declined by Meta" />
+                        <span title="Declined by Meta">
+                          <AlertCircle className="w-4 h-4 text-rose-500" />
+                        </span>
                       ) : (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" title="Verified on WhatsApp" />
+                        <span title="Verified on WhatsApp">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        </span>
                       )}
                     </div>
                   )}
@@ -515,7 +533,7 @@ Scalable technology engineered to grow your business.`;
                   {nameStatus === 'PENDING_REVIEW' ? (
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                       <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      <span>Approval Pending — Under Review by Meta (~1 to 2 hrs)</span>
+                      <span>{nameStatusMsg || 'Approval Pending — Under Review by Meta (~1 to 2 hrs)'}</span>
                     </div>
                   ) : nameStatus === 'DECLINED' ? (
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">

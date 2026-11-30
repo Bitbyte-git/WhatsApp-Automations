@@ -216,19 +216,26 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
         user = request.user
         new_name = str(request.data.get('new_display_name', '')).strip()
         account_id = request.data.get('account_id')
+        phone_number = str(request.data.get('phone_number', '')).strip()
         if not new_name:
             return Response({'success': False, 'error': 'Business display name is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
         account = None
         if account_id:
             account = WhatsAppAccount.objects.filter(id=account_id).first()
-        elif user.is_superadmin:
-            account = WhatsAppAccount.objects.filter(phone_number__contains='99444').first() or WhatsAppAccount.objects.first()
-        elif user.client:
+        elif phone_number:
+            clean_digits = ''.join(c for c in phone_number if c.isdigit())
+            if len(clean_digits) >= 10:
+                account = WhatsAppAccount.objects.filter(phone_number__contains=clean_digits[-10:]).first()
+
+        if not account and user.client:
             account = WhatsAppAccount.objects.filter(client=user.client).first()
 
         if not account:
-            return Response({'success': False, 'error': 'No connected WhatsApp Account found.'}, status=status.HTTP_404_NOT_FOUND)
+            return Response({'success': False, 'error': 'Account not found. Please provide valid account_id or phone_number.'}, status=status.HTTP_404_NOT_FOUND)
+
+        if not account.phone_number_id or not str(account.phone_number_id).strip():
+            return Response({'success': False, 'error': f'Meta Phone Number ID is missing for account {account.phone_number}.'}, status=status.HTTP_400_BAD_REQUEST)
 
         meta_client = MetaCloudAPIClient(
             phone_number_id=account.phone_number_id,
