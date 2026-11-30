@@ -143,10 +143,25 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 'error': f"Template '{campaign.template.name}' is currently {campaign.template.status}. Only Meta-approved templates can be broadcast in campaigns."
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        # Calculate required wallet balance
-        # Standard marketing message rate: e.g. 0.85 INR per recipient
-        category = campaign.template.category or 'MARKETING'
-        rate_per_msg = Decimal('0.8500') if category == 'MARKETING' else Decimal('0.4000')
+        # Calculate required wallet balance with clean official Meta India rates
+        category = (campaign.template.category or 'MARKETING').upper()
+        if category == 'SERVICE':
+            # Meta Service Tier: First 1,000 conversations/month are Free (₹0.00).
+            # When monthly free tier exceeds 1,000 or paid mode applies, Meta standard service rate is ₹0.29.
+            now = timezone.now()
+            monthly_service_used = CampaignRecipient.objects.filter(
+                campaign__client=client,
+                campaign__template__category='SERVICE',
+                created_at__year=now.year,
+                created_at__month=now.month,
+                status__in=['SENT', 'DELIVERED']
+            ).count()
+            is_service_free = monthly_service_used < 1000
+            rate_per_msg = Decimal('0.00') if is_service_free else Decimal('0.29')
+        elif category in ['UTILITY', 'AUTHENTICATION']:
+            rate_per_msg = Decimal('0.12')
+        else:
+            rate_per_msg = Decimal('0.86')
         required_funds = rate_per_msg * campaign.total_recipients
 
         wallet, _ = Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
@@ -231,6 +246,42 @@ class CampaignViewSet(viewsets.ModelViewSet):
             'campaign': CampaignSerializer(campaign).data
         })
 
+    @action(detail=True, methods=['get'])
+    def recipients(self, request, pk=None):
+        """
+        Returns all recipient logs for a campaign with status filter and phone/name search.
+        """
+        campaign = self.get_object()
+        qs = campaign.recipients.all().select_related('contact').order_by('-id')
+
+        status_filter = request.query_params.get('status')
+        if status_filter and status_filter.upper() != 'ALL':
+            qs = qs.filter(status=status_filter.upper())
+
+        search = request.query_params.get('search')
+        if search:
+            from django.db import models as db_models
+            qs = qs.filter(
+                db_models.Q(contact__phone_number__icontains=search) |
+                db_models.Q(contact__name__icontains=search)
+            )
+
+        serializer = CampaignRecipientSerializer(qs, many=True)
+        return Response({
+            'campaign_id': campaign.id,
+            'campaign_name': campaign.name,
+            'status': campaign.status,
+            'total_recipients': campaign.total_recipients,
+            'sent_count': campaign.sent_count,
+            'delivered_count': campaign.delivered_count,
+            'failed_count': campaign.failed_count,
+            'template_name': campaign.template.name if campaign.template else '',
+            'template_category': campaign.template.category if campaign.template else 'MARKETING',
+            'created_at': campaign.created_at,
+            'total_count': qs.count(),
+            'recipients': serializer.data
+        })
+
     @action(detail=False, methods=['post'], url_path='quick_broadcast')
     def quick_broadcast(self, request):
         """
@@ -303,8 +354,27 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
             # Platform Superadmin has direct unlimited gateway access
             is_free_test = (recipient_type == 'TEST' and len(recipients_list) == 1) or user.is_superadmin
-            rate_per_msg = Decimal('0.8500')
-            required_funds = Decimal('0.0000') if is_free_test else (rate_per_msg * len(recipients_list))
+            
+            # Clean Official Meta WhatsApp Cloud API India (IN) Rates
+            if message_category == 'SERVICE':
+                # Meta Service Free Tier: First 1,000 monthly service messages are Free (₹0.00).
+                # After 1,000 monthly limit, standard Meta rate is ₹0.29/msg.
+                now = timezone.now()
+                monthly_service_used = CampaignRecipient.objects.filter(
+                    campaign__client=client,
+                    campaign__template_params__message_category='SERVICE',
+                    created_at__year=now.year,
+                    created_at__month=now.month,
+                    status__in=['SENT', 'DELIVERED']
+                ).count()
+                is_service_free = monthly_service_used < 1000
+                rate_per_msg = Decimal('0.00') if is_service_free else Decimal('0.29')
+            elif message_category in ['UTILITY', 'AUTHENTICATION']:
+                rate_per_msg = Decimal('0.12')
+            else:
+                rate_per_msg = Decimal('0.86')  # MARKETING
+                
+            required_funds = Decimal('0.00') if is_free_test else (rate_per_msg * len(recipients_list))
 
             wallet, _ = Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
             if not is_free_test and wallet.balance < required_funds:
@@ -508,12 +578,18 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 try:
                     from apps.campaigns.models import CampaignRecipient
                     cr_status = 'SENT' if (res and res.get('success')) else 'FAILED'
+                    contact, _ = Contact.objects.get_or_create(
+                        client=client,
+                        phone_number=cleaned_phone,
+                        defaults={'name': cleaned_phone, 'status': 'OPTED_IN'}
+                    )
                     CampaignRecipient.objects.create(
                         campaign=campaign,
-                        phone_number=cleaned_phone,
+                        contact=contact,
                         status=cr_status,
-                        meta_message_id=res.get('wamid') if res else None,
-                        error_message=res.get('error') if (res and not res.get('success')) else None
+                        wamid=res.get('wamid', '') if res else '',
+                        error_message=res.get('error') if (res and not res.get('success')) else '',
+                        processed_at=timezone.now()
                     )
                 except Exception as cr_err:
                     logger.warning(f"Failed to record CampaignRecipient: {cr_err}")
@@ -529,8 +605,8 @@ class CampaignViewSet(viewsets.ModelViewSet):
                             transaction_type='DEBIT',
                             amount=rate_per_msg,
                             balance_after=wallet.balance,
-                            category='MARKETING',
-                            description=f'Blast: {campaign_name} to {cleaned_phone}',
+                            category=message_category,
+                            description=f'Blast: {campaign_name} to {cleaned_phone} (Meta {message_category} Rate: ₹{rate_per_msg})',
                             reference_id=res.get('wamid') or f'WA-{int(timezone.now().timestamp())}-{sent_count}',
                             status='SUCCESS'
                         )

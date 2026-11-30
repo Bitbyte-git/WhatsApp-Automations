@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { History, Search, RefreshCw, CheckCircle2, XCircle, Send } from 'lucide-react';
+import { History, Search, RefreshCw, CheckCircle2, XCircle, Send, ArrowRight, ExternalLink } from 'lucide-react';
 import { api } from '../services/api';
 import { Campaign } from '../types';
 import { Badge } from '../components/Badge';
 import { useAuth } from '../context/AuthContext';
 import { TableSkeleton, useInfiniteScroll, InfiniteScrollFooter } from '../components/Skeleton';
+import { CampaignDetailView } from './CampaignDetailView';
 
 export const MessageHistoryView: React.FC = () => {
   const { user, activeTenantId } = useAuth();
@@ -12,6 +13,7 @@ export const MessageHistoryView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null);
 
   const loadHistory = async () => {
     setLoading(true);
@@ -62,13 +64,22 @@ export const MessageHistoryView: React.FC = () => {
       paramCat === 'UTILITY' ||
       (!paramCat && (tplName === 'bitbyte_utility_update' || nameLower.includes('utility') || nameLower.includes('payment') || nameLower.includes('order')))
     ) {
-      return { label: 'Utility', unitRate: 0.115, isFree: false };
+      return { label: 'Utility', unitRate: 0.12, isFree: false };
     }
     if (cat === 'AUTHENTICATION' || nameLower.includes('otp') || nameLower.includes('auth')) {
-      return { label: 'Auth / OTP', unitRate: 0.115, isFree: false };
+      return { label: 'Auth / OTP', unitRate: 0.12, isFree: false };
     }
-    return { label: 'Marketing', unitRate: 0.8631, isFree: false };
+    return { label: 'Marketing', unitRate: 0.86, isFree: false };
   };
+
+  if (selectedCampaignId) {
+    return (
+      <CampaignDetailView
+        campaignId={selectedCampaignId}
+        onBack={() => setSelectedCampaignId(null)}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -190,8 +201,18 @@ export const MessageHistoryView: React.FC = () => {
                     const failed = camp.failed_count || (camp.status === 'FAILED' ? camp.total_recipients : 0);
                     const totalCost = delivered * costInfo.unitRate;
                     return (
-                    <tr key={camp.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-slate-900">{camp.name}</td>
+                      <tr
+                        key={camp.id}
+                        onClick={() => setSelectedCampaignId(camp.id)}
+                        className="hover:bg-emerald-50/50 cursor-pointer transition-colors group"
+                        title="Click to view all recipient phone numbers & delivery report"
+                      >
+                        <td className="py-3.5 px-4 font-bold text-slate-900 group-hover:text-[#075E54]">
+                          <div className="flex items-center space-x-1.5">
+                            <span>{camp.name}</span>
+                            <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-[#075E54]" />
+                          </div>
+                        </td>
                       <td className="py-3.5 px-4">{camp.total_recipients}</td>
                       <td className="py-3.5 px-4">
                         <Badge status={camp.status} />

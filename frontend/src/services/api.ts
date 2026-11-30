@@ -221,6 +221,8 @@ export const api = {
 
   // Campaigns
   getCampaigns: (params = '') => api.get<any>(`/campaigns/${params ? `?${params}` : ''}`),
+  getCampaignRecipients: (id: number | string, params = '') =>
+    api.get<any>(`/campaigns/${id}/recipients/${params ? `?${params}` : ''}`),
   createCampaign: (data: any) => api.post<any>('/campaigns/', data),
   launchCampaign: (id: number) => api.post<any>(`/campaigns/${id}/launch/`),
   quickBroadcast: (data: any) => api.post<any>('/campaigns/quick_broadcast/', data),

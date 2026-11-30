@@ -30,6 +30,7 @@ import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { TableSkeleton } from '../components/Skeleton';
+import { CampaignDetailView } from './CampaignDetailView';
 
 interface CampaignsViewProps {
   initialCategory?: 'MARKETING' | 'UTILITY' | 'SERVICE';
@@ -42,6 +43,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null);
   const [walletBalance, setWalletBalance] = useState<string>('0.00');
   const [dispatchPopup, setDispatchPopup] = useState<{
     isOpen: boolean;
@@ -392,6 +394,15 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
 
   // Load images on mount
   useEffect(() => { loadImages(); }, []);
+
+  if (selectedCampaignId) {
+    return (
+      <CampaignDetailView
+        campaignId={selectedCampaignId}
+        onBack={() => setSelectedCampaignId(null)}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -1126,8 +1137,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {campaigns.slice(0, 5).map((camp) => (
-                  <tr key={camp.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3.5 px-4 font-bold text-slate-900">{camp.name}</td>
+                  <tr
+                    key={camp.id}
+                    onClick={() => setSelectedCampaignId(camp.id)}
+                    className="hover:bg-emerald-50/50 cursor-pointer transition-colors group"
+                    title="Click to view full recipient phone numbers & delivery report"
+                  >
+                    <td className="py-3.5 px-4 font-bold text-slate-900 group-hover:text-[#075E54]">{camp.name}</td>
                     <td className="py-3.5 px-4">{camp.total_recipients}</td>
                     <td className="py-3.5 px-4">
                       <Badge status={camp.status} />
