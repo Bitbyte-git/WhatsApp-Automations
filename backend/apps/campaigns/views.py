@@ -174,10 +174,27 @@ class CampaignViewSet(viewsets.ModelViewSet):
         failed = 0
 
         for r in recipients:
+            import re as _re
+            tpl = campaign.template
+            tpl_body_vars = _re.findall(r'\{\{(\d+)\}\}', tpl.body_text or '')
+            expected_params = len(set(tpl_body_vars))
+            exec_components = []
+            if expected_params > 0:
+                # Use stored template_params variables if any, else use '—' placeholder
+                stored_vars = campaign.template_params.get('template_variables', []) if campaign.template_params else []
+                exec_body_vals = [str(v) for v in stored_vars if str(v).strip()]
+                while len(exec_body_vals) < expected_params:
+                    exec_body_vals.append('—')
+                exec_body_vals = exec_body_vals[:expected_params]
+                exec_components.append({
+                    'type': 'body',
+                    'parameters': [{'type': 'text', 'text': v} for v in exec_body_vals]
+                })
             res = meta_client.send_template_message(
                 to_phone_number=r.contact.phone_number,
-                template_name=campaign.template.name,
-                language_code=campaign.template.language or 'en_US'
+                template_name=tpl.name,
+                language_code=tpl.language or 'en_US',
+                components=exec_components if exec_components else None
             )
 
             now = timezone.now()
@@ -529,10 +546,14 @@ class CampaignViewSet(viewsets.ModelViewSet):
                             )
                     elif template and template.status == 'APPROVED':
                         # Official Meta Approved Template Dispatch
+                        import re as _re
+
                         components = []
+
+                        # --- HEADER component ---
                         if template.header_type in ['IMAGE', 'DOCUMENT', 'VIDEO'] and header_media_url:
                             param_type = template.header_type.lower()
-                            # Meta template image headers require JPEG/PNG; convert Cloudinary WebP delivery URLs on the fly
+                            # Meta requires JPEG/PNG for image headers - convert WebP on the fly
                             active_media_url = header_media_url.replace('f_webp', 'f_jpg')
                             if param_type == 'image' and active_media_url.lower().endswith('.webp'):
                                 active_media_url = active_media_url[:-5] + '.jpg'
@@ -543,24 +564,45 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                 'type': 'header',
                                 'parameters': [{'type': param_type, param_type: media_param}]
                             })
-                        elif template.header_type == 'TEXT' and (header_text or data.get('header_variable')):
-                            components.append({
-                                'type': 'header',
-                                'parameters': [{'type': 'text', 'text': str(data.get('header_variable') or header_text)}]
-                            })
+                        elif template.header_type == 'TEXT':
+                            # Only send header component if header template itself has a {{1}} variable
+                            header_vars = _re.findall(r'\{\{(\d+)\}\}', template.header_text or '')
+                            if header_vars:
+                                hdr_val = str(data.get('header_variable') or header_text or template.header_text or '')
+                                if hdr_val.strip():
+                                    components.append({
+                                        'type': 'header',
+                                        'parameters': [{'type': 'text', 'text': hdr_val}]
+                                    })
+                            # If header has NO variables, don't send any header component (Meta doesn't want it)
 
-                        # Body variables
+                        # --- BODY component ---
+                        # Count how many {{N}} placeholders the template body actually has
+                        body_var_nums = _re.findall(r'\{\{(\d+)\}\}', template.body_text or '')
+                        expected_body_params = len(set(body_var_nums))
+
+                        # Build body_vals from what frontend sent
                         body_vals = []
                         if isinstance(template_variables, list):
-                            body_vals = [str(v) for v in template_variables]
+                            body_vals = [str(v) for v in template_variables if str(v).strip()]
                         elif isinstance(template_variables, dict):
-                            body_vals = [str(template_variables[k]) for k in sorted(template_variables.keys(), key=lambda x: int(x) if str(x).isdigit() else 99)]
+                            body_vals = [
+                                str(template_variables[k])
+                                for k in sorted(template_variables.keys(), key=lambda x: int(x) if str(x).isdigit() else 99)
+                                if str(template_variables[k]).strip()
+                            ]
 
-                        if body_vals:
+                        if expected_body_params > 0:
+                            # Pad with placeholder text if user didn't fill some variables
+                            while len(body_vals) < expected_body_params:
+                                body_vals.append('—')
+                            # Trim to exact expected count (never send more than expected)
+                            body_vals = body_vals[:expected_body_params]
                             components.append({
                                 'type': 'body',
                                 'parameters': [{'type': 'text', 'text': v} for v in body_vals]
                             })
+                        # If template has 0 body variables → send NO body component (Meta rejects extra params too)
 
                         res = meta_client.send_template_message(
                             to_phone_number=cleaned_phone,
