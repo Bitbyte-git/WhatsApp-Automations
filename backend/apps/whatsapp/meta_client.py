@@ -616,7 +616,7 @@ class MetaCloudAPIClient:
         try:
             response = requests.get(
                 url,
-                params={'fields': 'verified_name,code_verification_status,display_phone_number,quality_rating'},
+                params={'fields': 'verified_name,code_verification_status,display_phone_number,quality_rating,name_status,new_display_name,new_name_status'},
                 headers=self._get_headers(),
                 timeout=15
             )
@@ -721,7 +721,7 @@ class MetaCloudAPIClient:
 
     def update_display_name(self, new_display_name, pin='123456'):
         """
-        Submits new verified display name to Meta Cloud API and re-registers phone number to bind certificate.
+        Submits new verified display name to Meta Cloud API for review.
         """
         if not self.phone_number_id or not self.access_token:
             return {'success': False, 'error': 'Missing credentials'}
@@ -730,11 +730,16 @@ class MetaCloudAPIClient:
         params = {'new_display_name': str(new_display_name).strip()}
         try:
             r = requests.post(url, params=params, headers=self._get_headers(), timeout=15)
-            # Re-register phone number to apply certificate
-            reg_url = f"{self.base_url}/{self.phone_number_id}/register"
-            reg_payload = {'messaging_product': 'whatsapp', 'pin': pin}
-            requests.post(reg_url, json=reg_payload, headers=self._get_headers(), timeout=15)
-            return {'success': True, 'data': r.json() if r.status_code == 200 else {}}
+            data = r.json() if r.content else {}
+            if r.status_code in [200, 201] and (data.get('success') is True or 'id' in data):
+                return {
+                    'success': True,
+                    'name_status': 'PENDING_REVIEW',
+                    'message': f"Display name '{new_display_name}' submitted to Meta for review.",
+                    'data': data
+                }
+            error_msg = data.get('error', {}).get('message', 'Meta rejected display name change request.')
+            return {'success': False, 'error': error_msg, 'data': data}
         except Exception as e:
             return {'success': False, 'error': str(e)}
 

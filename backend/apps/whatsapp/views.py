@@ -114,12 +114,23 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
 
         if request.method == 'GET':
             res = client.get_business_profile()
-            if res.get('success'):
-                profile_data = res.get('profile', {})
-                profile_data['business_name'] = account.business_name
-                profile_data['phone_number'] = account.phone_number
-                return Response({'success': True, 'profile': profile_data, 'account_id': account.id})
-            return Response(res, status=status.HTTP_400_BAD_REQUEST)
+            profile_data = res.get('profile', {}) if res.get('success') else {}
+            profile_data['business_name'] = account.business_name
+            profile_data['phone_number'] = account.phone_number
+
+            # Live phone number status & verified display name review status from Meta
+            status_res = client.check_phone_number_status()
+            if status_res.get('success'):
+                details = status_res.get('details', {})
+                profile_data['verified_name'] = details.get('verified_name') or account.business_name
+                profile_data['name_status'] = details.get('name_status', 'APPROVED')
+                profile_data['new_display_name'] = details.get('new_display_name')
+                profile_data['new_name_status'] = details.get('new_name_status')
+            else:
+                profile_data['verified_name'] = account.business_name
+                profile_data['name_status'] = 'APPROVED'
+
+            return Response({'success': True, 'profile': profile_data, 'account_id': account.id})
 
         elif request.method == 'POST':
             data = request.data
@@ -196,6 +207,53 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
 
         self.kwargs['pk'] = account.pk
         return self.business_profile(request, pk=account.pk)
+
+    @action(detail=False, methods=['post'], url_path='request_display_name_change')
+    def request_display_name_change(self, request):
+        """
+        Submits an official Display Name Change Request to Meta Cloud API for review.
+        """
+        user = request.user
+        new_name = str(request.data.get('new_display_name', '')).strip()
+        account_id = request.data.get('account_id')
+        if not new_name:
+            return Response({'success': False, 'error': 'Business display name is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        account = None
+        if account_id:
+            account = WhatsAppAccount.objects.filter(id=account_id).first()
+        elif user.is_superadmin:
+            account = WhatsAppAccount.objects.filter(phone_number__contains='99444').first() or WhatsAppAccount.objects.first()
+        elif user.client:
+            account = WhatsAppAccount.objects.filter(client=user.client).first()
+
+        if not account:
+            return Response({'success': False, 'error': 'No connected WhatsApp Account found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        meta_client = MetaCloudAPIClient(
+            phone_number_id=account.phone_number_id,
+            access_token=account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', ''),
+            waba_id=account.waba_id or getattr(settings, 'META_WABA_ID', '')
+        )
+
+        res = meta_client.update_display_name(new_name)
+        if res.get('success'):
+            account.business_name = new_name
+            account.save(update_fields=['business_name'])
+            if account.client:
+                account.client.name = new_name
+                account.client.save(update_fields=['name'])
+            return Response({
+                'success': True,
+                'name_status': 'PENDING_REVIEW',
+                'new_display_name': new_name,
+                'message': f"Official Display Name request '{new_name}' submitted to Meta for review. Approval typically takes 1 to 2 hours."
+            })
+        else:
+            return Response({
+                'success': False,
+                'error': res.get('error', 'Meta rejected display name change request.')
+            }, status=status.HTTP_400_BAD_REQUEST)
 
     @action(detail=False, methods=['post'], url_path='request_name_change_otp')
     def request_name_change_otp(self, request):

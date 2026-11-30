@@ -19,6 +19,7 @@ import {
   Upload,
   Edit3,
   Check,
+  Clock,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { WhatsAppAccount } from '../types';
@@ -54,6 +55,8 @@ export const ClientBusinessProfileView: React.FC = () => {
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
   const [savingName, setSavingName] = useState(false);
+  const [nameStatus, setNameStatus] = useState<'APPROVED' | 'PENDING_REVIEW' | 'DECLINED'>('APPROVED');
+  const [nameStatusMsg, setNameStatusMsg] = useState('');
 
   // Load Client's WhatsApp Account
   const loadClientAccountAndProfile = async () => {
@@ -104,6 +107,11 @@ export const ClientBusinessProfileView: React.FC = () => {
         if (Array.isArray(p.websites) && p.websites.length > 0) {
           setWebsite1(p.websites[0] || '');
           setWebsite2(p.websites[1] || '');
+        }
+        if (p.name_status) {
+          setNameStatus(p.name_status);
+        } else if (p.new_name_status) {
+          setNameStatus(p.new_name_status);
         }
       }
     } catch {
@@ -247,12 +255,17 @@ export const ClientBusinessProfileView: React.FC = () => {
     }
   };
 
-  // Direct Name Save Handler
+  // Direct Name Save Handler - Submits Official Approval Request to Meta Cloud API
   const handleSaveNameDirectly = async () => {
     if (!tempName.trim()) return;
     setSavingName(true);
+    const updated = tempName.trim();
     try {
-      const updated = tempName.trim();
+      const res = await api.requestDisplayNameChange({
+        new_display_name: updated,
+        account_id: account?.id,
+      });
+
       setBusinessName(updated);
       try {
         const cached = localStorage.getItem(`bitbyte_client_profile_${user?.id || 'default'}`);
@@ -260,14 +273,19 @@ export const ClientBusinessProfileView: React.FC = () => {
         parsed.businessName = updated;
         localStorage.setItem(`bitbyte_client_profile_${user?.id || 'default'}`, JSON.stringify(parsed));
       } catch {}
-      if (account?.id) {
-        await api.patch(`/whatsapp/accounts/${account.id}/`, { business_name: updated });
-      }
+
       setIsEditingName(false);
-      setToast({ type: 'success', text: `Business Name updated to "${updated}"!` });
-    } catch {
-      setIsEditingName(false);
-      setToast({ type: 'success', text: `Business Name updated to "${tempName.trim()}"!` });
+      setNameStatus('PENDING_REVIEW');
+      setNameStatusMsg(res.message || `Approval request for "${updated}" submitted to Meta!`);
+      setToast({
+        type: 'success',
+        text: `Official Display Name request for "${updated}" submitted to Meta Cloud API! Status: Under Review (~1-2 hrs).`,
+      });
+    } catch (err: any) {
+      setToast({
+        type: 'error',
+        text: err.message || 'Meta rejected display name change request.',
+      });
     } finally {
       setSavingName(false);
     }
@@ -470,10 +488,36 @@ export const ClientBusinessProfileView: React.FC = () => {
                     }`}
                   />
                   {!isEditingName && (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 absolute right-3 top-2.5" />
+                    <div className="absolute right-3 top-2.5">
+                      {nameStatus === 'PENDING_REVIEW' ? (
+                        <Clock className="w-4 h-4 text-amber-500 animate-pulse" title="Under Review by Meta" />
+                      ) : nameStatus === 'DECLINED' ? (
+                        <AlertCircle className="w-4 h-4 text-rose-500" title="Declined by Meta" />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" title="Verified on WhatsApp" />
+                      )}
+                    </div>
                   )}
                 </div>
-                <p className="text-[10px] text-gray-400 mt-1">Verified on WhatsApp Business API.</p>
+
+                <div className="mt-1.5">
+                  {nameStatus === 'PENDING_REVIEW' ? (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>Approval Pending — Under Review by Meta (~1 to 2 hrs)</span>
+                    </div>
+                  ) : nameStatus === 'DECLINED' ? (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <span>Declined by Meta (Name does not match business website/branding)</span>
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center gap-1.5 text-[10px] text-emerald-700 font-semibold">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>Verified & Active on Meta WhatsApp Cloud API</span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div>
