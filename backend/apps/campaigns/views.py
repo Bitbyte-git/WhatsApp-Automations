@@ -336,7 +336,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
             if recipient_type in ['TEST', 'DIRECT', 'SPECIFIC_NUMBERS']:
                 if not target_number and not target_numbers:
                     return Response({'error': 'Please provide a valid phone number.'}, status=status.HTTP_400_BAD_REQUEST)
-                if isinstance(target_numbers, list) and len(target_numbers) > 1:
+                if isinstance(target_numbers, list) and len(target_numbers) >= 1:
                     recipients_list = [str(n).strip() for n in target_numbers if str(n).strip()]
                 elif target_number:
                     recipients_list = [target_number]
@@ -472,6 +472,16 @@ class CampaignViewSet(viewsets.ModelViewSet):
                         'status': 'APPROVED'
                     }
                 )
+
+            # Auto-resolve header media if template requires an IMAGE/DOCUMENT header but none was explicitly supplied
+            if template and template.header_type in ['IMAGE', 'DOCUMENT', 'VIDEO'] and not header_media_url:
+                from apps.media_library.models import MarketingImage
+                fallback_img = (
+                    MarketingImage.objects.filter(client=client).order_by('-created_at').first()
+                    or MarketingImage.objects.order_by('-created_at').first()
+                )
+                if fallback_img:
+                    header_media_url = fallback_img.webp_url or fallback_img.cloudinary_url
 
             campaign_name = f"{template.name if template else service_name} - {timezone.now().strftime('%d %b %H:%M')}"
             campaign = Campaign.objects.create(

@@ -34,6 +34,20 @@ import { useAuth } from '../context/AuthContext';
 import { TableSkeleton } from '../components/Skeleton';
 import { CampaignDetailView } from './CampaignDetailView';
 
+const parseRecipientNumbers = (rawText: string): string[] => {
+  if (!rawText || !rawText.trim()) return [];
+  return rawText
+    .split(/[\n,;]+/)
+    .map((item) => {
+      const digits = item.replace(/[^0-9]/g, '');
+      if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+      if (digits.length > 10 && digits.startsWith('91')) return digits.slice(-10);
+      if (digits.length >= 10) return digits.slice(-10);
+      return '';
+    })
+    .filter((num) => num.length === 10);
+};
+
 interface CampaignsViewProps {
   initialCategory?: 'MARKETING' | 'UTILITY' | 'SERVICE';
   onNavigate?: (tab: string) => void;
@@ -100,7 +114,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   const excelInputRef = useRef<HTMLInputElement>(null);
   const [excelSummary, setExcelSummary] = useState<string>('');
 
-  const loadData = async () => {
+  const loadData = async (preserveEmptyImages = false) => {
     setLoading(true);
     try {
       const tenantParam = activeTenantId ? `client_id=${activeTenantId}` : '';
@@ -116,7 +130,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       if (wallRes?.balance !== undefined) {
         setWalletBalance(String(wallRes.balance));
       }
-      setMarketingImages(imgRes?.results || []);
+      if (!preserveEmptyImages) {
+        setMarketingImages(imgRes?.results || []);
+      }
       const tmplList: MessageTemplate[] = tmplRes?.results || (Array.isArray(tmplRes) ? tmplRes : []);
       setTemplates(tmplList);
     } catch {
@@ -257,25 +273,26 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       return;
     }
 
-    if (selectedTemplate?.header_type === 'IMAGE' && !headerMediaUrl && !selectedImageId && marketingImages.length === 0) {
-      setAlertError('This Meta template requires a Header Image. Please upload an image below before sending.');
+    const parsedSpecificNumbers = parseRecipientNumbers(directNumbers);
+    if (deliveryMode === 'SPECIFIC_NUMBERS') {
+      if (parsedSpecificNumbers.length === 0) {
+        setAlertError('Please enter at least one valid 10-digit WhatsApp phone number.');
+        return;
+      }
+    }
+
+    const selectedImg = marketingImages.find((img: any) => img.id === selectedImageId)
+      || (marketingImages.length > 0 ? marketingImages[0] : null);
+    const effectiveHeaderImage = headerMediaUrl.trim() || selectedImg?.webp_url || selectedImg?.cloudinary_url || '';
+
+    if (selectedTemplate?.header_type === 'IMAGE' && !effectiveHeaderImage) {
+      setAlertError('This Meta template requires a Header Image. Please upload or select an image below before sending.');
       return;
     }
 
     if (selectedTemplate?.header_type === 'DOCUMENT' && !headerMediaUrl.trim()) {
       setAlertError('This Meta template requires a Header PDF Document URL. Please enter the document URL before sending.');
       return;
-    }
-
-    if (deliveryMode === 'SPECIFIC_NUMBERS') {
-      const parsed = directNumbers
-        .split(/[\n,\s]+/)
-        .map((n) => n.trim().replace(/[^0-9+]/g, ''))
-        .filter((n) => n.length >= 10);
-      if (parsed.length === 0) {
-        setAlertError('Please enter at least one valid 10-digit WhatsApp phone number.');
-        return;
-      }
     }
 
     setAlertSuccess('');
@@ -286,10 +303,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       let recipientType = 'AUDIENCE';
       let audienceNumbers: string[] = [];
 
-      const parsedSpecificNumbers = directNumbers
-        .split(/[\n,\s]+/)
-        .map((n) => n.trim().replace(/[^0-9+]/g, ''))
-        .filter((n) => n.length >= 10);
+      const parsedSpecificNumbers = parseRecipientNumbers(directNumbers);
 
       if (deliveryMode === 'SPECIFIC_NUMBERS') {
         recipientType = 'SPECIFIC_NUMBERS';
@@ -318,30 +332,26 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         }
       }
 
-      const selectedImg =
-        marketingImages.find((img: any) => img.id === selectedImageId) ||
-        (serviceType === 'MARKETING' && marketingImages.length === 1 ? marketingImages[0] : undefined);
-
       const varsList = uniqueVars.map((v) => templateVariables[v] || '');
 
       const payload = {
         recipient_type: recipientType,
         message_category: serviceType,
-        phone_number: directNumbers.trim(),
+        phone_number: parsedSpecificNumbers[0] || directNumbers.trim().replace(/[^0-9]/g, '').slice(-10),
         phone_numbers: audienceNumbers,
         service_name: campaignTitle.trim() || selectedTemplate?.name || (serviceType === 'UTILITY' ? 'Utility Notification' : 'Marketing Broadcast'),
         template_id: selectedTemplate?.id,
         template_name: selectedTemplate?.name,
         template_variables: varsList,
         header_text: headerText.trim() || selectedTemplate?.header_text || '',
-        header_media_url: headerMediaUrl || selectedImg?.webp_url || selectedImg?.cloudinary_url || '',
+        header_media_url: effectiveHeaderImage,
         document_filename: documentFileName || 'Document.pdf',
         message: message.trim() || selectedTemplate?.body_text || '',
         buttons: (selectedTemplate?.buttons && selectedTemplate.buttons.length > 0)
           ? selectedTemplate.buttons.map((b: any) => (typeof b === 'string' ? b : b.text || ''))
           : buttons.filter((b) => b.trim().length > 0),
         footer_text: selectedTemplate?.footer_text || user?.client_details?.name || 'BitByte Platform',
-        image_url: headerMediaUrl || selectedImg?.webp_url || selectedImg?.cloudinary_url || '',
+        image_url: effectiveHeaderImage,
       };
 
       const res = await api.quickBroadcast(payload);
@@ -355,22 +365,26 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
           setWalletBalance(res.wallet_balance);
         }
 
-        const sentImgId = selectedImg?.id;
+        // Reset all composer form fields & template variables completely
         setCampaignTitle('');
         setHeaderText('');
         setMessage('');
+        setTemplateVariables({});
         setButtons([]);
         setNewButtonText('');
         setSelectedImageId(null);
+        setHeaderMediaUrl('');
+        setDocumentFileName('');
         setDirectNumbers('');
         setCustomAudienceText('');
         setExcelSummary('');
-        if (sentImgId) {
-          setMarketingImages((prev) => prev.filter((img: any) => img.id !== sentImgId));
-          setTimeout(() => {
-            api.deleteMarketingImage(sentImgId).catch(() => {});
-          }, 30000);
-        }
+
+        // Clear all uploaded images so composer starts 100% fresh (0/3)
+        const imagesToDelete = [...marketingImages];
+        setMarketingImages([]);
+        imagesToDelete.forEach((img: any) => {
+          api.deleteMarketingImage(img.id).catch(() => {});
+        });
 
         if (deliveryMode === 'SPECIFIC_NUMBERS' && parsedSpecificNumbers.length === 1 && campaignId) {
           // Open verifying delivery modal immediately — DO NOT say "Success" yet!
@@ -450,7 +464,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
           });
         }
 
-        loadData();
+        loadData(true);
       } else {
         const errorMsg = res?.error || res?.message || 'Failed to dispatch WhatsApp broadcast.';
         setAlertError(errorMsg);
@@ -486,7 +500,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       const res = await api.getMarketingImages();
       const imgs = res?.results || [];
       setMarketingImages(imgs);
-      if (imgs.length === 1 && !selectedImageId) {
+      if (imgs.length > 0 && !selectedImageId) {
         setSelectedImageId(imgs[0].id);
       }
     } catch { /* ignore */ }
@@ -861,13 +875,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             )}
           </div>
 
-          {/* ── Marketing Image Upload Section (ONLY for Marketing broadcasts) ── */}
-          {serviceType === 'MARKETING' && (
+          {/* ── Image Upload Section (When Marketing category OR template requires Header Image) ── */}
+          {(serviceType === 'MARKETING' || selectedTemplate?.header_type === 'IMAGE') && (
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center space-x-2">
                 <ImageIcon className="w-4 h-4 text-[#075E54]" />
-                <span>1b. Marketing Image (Optional)</span>
+                <span>{selectedTemplate?.header_type === 'IMAGE' ? '1b. Template Header Image (Required by Meta) *' : '1b. Marketing Image (Optional)'}</span>
               </h2>
               <span className="text-[11px] text-slate-400 font-medium">{marketingImages.length}/3 images</span>
             </div>
@@ -1154,7 +1168,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                   </label>
                   <div className="flex items-center space-x-2">
                     <span className="text-[11px] font-semibold text-emerald-700 bg-white px-2 py-0.5 rounded-md border border-emerald-200">
-                      {directNumbers.split(/[\n,\s]+/).filter((n) => n.trim().replace(/[^0-9+]/g, '').length >= 10).length} Number(s) Ready
+                      {parseRecipientNumbers(directNumbers).length} Number(s) Ready
                     </span>
                   </div>
                 </div>
@@ -1238,10 +1252,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                   <span>
                     {deliveryMode === 'SPECIFIC_NUMBERS'
                       ? (() => {
-                          const count = directNumbers.split(/[\n,\s]+/).filter((n) => n.trim().replace(/[^0-9+]/g, '').length >= 10).length;
+                          const validNums = parseRecipientNumbers(directNumbers);
+                          const count = validNums.length;
                           const label = serviceType === 'UTILITY' ? 'Utility Update' : serviceType === 'SERVICE' ? 'Service Reply' : 'Marketing Message';
                           if (count > 1) return `Send ${label} to ${count} Numbers`;
-                          return `Send ${label} to +91 ${directNumbers.trim() || '...'}`;
+                          const targetNum = validNums[0] || directNumbers.trim();
+                          return `Send ${label} to +91 ${targetNum || '...'}`;
                         })()
                       : deliveryMode === 'CUSTOM_COUNT'
                       ? `Send ${serviceType === 'UTILITY' ? 'Utility Update' : serviceType === 'SERVICE' ? 'Service Reply' : 'Marketing Offer'} to ${Math.min(customSendCount, contacts.length || customSendCount)} Contacts`
