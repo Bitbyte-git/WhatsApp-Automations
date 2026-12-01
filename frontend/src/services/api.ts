@@ -160,6 +160,8 @@ export const api = {
       : api.post<any>('/whatsapp/accounts/my_business_profile/', data),
   requestDisplayNameChange: (data: { new_display_name: string; account_id?: number | string; phone_number?: string }) =>
     api.post<any>('/whatsapp/accounts/request_display_name_change/', data),
+  registerWhatsAppNumber: (data: { pin: string; account_id?: number | string; phone_number?: string }) =>
+    api.post<any>('/whatsapp/accounts/register_number/', data),
   requestNameChangeOtp: async (accountId?: number | string) => {
     try {
       return await api.post<any>('/whatsapp/accounts/request_name_change_otp/');

@@ -115,20 +115,28 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
         if request.method == 'GET':
             res = client.get_business_profile()
             profile_data = res.get('profile', {}) if res.get('success') else {}
-            profile_data['business_name'] = account.business_name
             profile_data['phone_number'] = account.phone_number
 
             # Live phone number status & verified display name review status from Meta
             status_res = client.check_phone_number_status()
             if status_res.get('success'):
                 details = status_res.get('details', {})
-                profile_data['verified_name'] = details.get('verified_name') or account.business_name
+                live_verified_name = details.get('verified_name') or account.business_name
+                profile_data['business_name'] = live_verified_name
+                profile_data['verified_name'] = live_verified_name
                 profile_data['name_status'] = details.get('name_status', 'APPROVED')
-                profile_data['new_display_name'] = details.get('new_display_name')
-                profile_data['new_name_status'] = details.get('new_name_status')
+                profile_data['new_display_name'] = details.get('new_display_name') or ''
+                profile_data['new_name_status'] = details.get('new_name_status') or 'NONE'
+                # Sync DB business_name with Meta's currently live verified_name
+                if live_verified_name and live_verified_name != account.business_name:
+                    account.business_name = live_verified_name
+                    account.save(update_fields=['business_name'])
             else:
+                profile_data['business_name'] = account.business_name
                 profile_data['verified_name'] = account.business_name
                 profile_data['name_status'] = 'APPROVED'
+                profile_data['new_display_name'] = ''
+                profile_data['new_name_status'] = 'NONE'
 
             return Response({'success': True, 'profile': profile_data, 'account_id': account.id})
 
@@ -208,59 +216,118 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
         self.kwargs['pk'] = account.pk
         return self.business_profile(request, pk=account.pk)
 
+    def _resolve_account_for_user(self, request):
+        """
+        Resolves the target WhatsAppAccount with strict multi-tenant scoping.
+        Non-superadmins can strictly access only their own client's WhatsApp accounts.
+        """
+        user = request.user
+        account_id = request.data.get('account_id') or request.query_params.get('account_id')
+        phone_number = str(request.data.get('phone_number', '')).strip()
+
+        base_qs = WhatsAppAccount.objects.all() if user.is_superadmin else (
+            WhatsAppAccount.objects.filter(client=user.client) if user.client else WhatsAppAccount.objects.none()
+        )
+
+        account = None
+        if account_id:
+            account = base_qs.filter(id=account_id).first()
+        elif phone_number:
+            clean_digits = ''.join(c for c in phone_number if c.isdigit())
+            if len(clean_digits) >= 10:
+                account = base_qs.filter(phone_number__contains=clean_digits[-10:]).first()
+
+        if not account and user.client:
+            account = base_qs.filter(connection_status='CONNECTED').first() or base_qs.first()
+        elif not account and user.is_superadmin:
+            account = (
+                base_qs.filter(phone_number__contains='99444', connection_status='CONNECTED').first()
+                or base_qs.filter(connection_status='CONNECTED').first()
+            )
+        return account
+
+    def _build_meta_client(self, account):
+        return MetaCloudAPIClient(
+            phone_number_id=account.phone_number_id,
+            access_token=account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', ''),
+            waba_id=account.waba_id or getattr(settings, 'META_WABA_ID', '')
+        )
+
     @action(detail=False, methods=['post'], url_path='request_display_name_change')
     def request_display_name_change(self, request):
         """
         Submits an official Display Name Change Request to Meta Cloud API for review.
         """
-        user = request.user
         new_name = str(request.data.get('new_display_name', '')).strip()
-        account_id = request.data.get('account_id')
-        phone_number = str(request.data.get('phone_number', '')).strip()
         if not new_name:
             return Response({'success': False, 'error': 'Business display name is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        account = None
-        if account_id:
-            account = WhatsAppAccount.objects.filter(id=account_id).first()
-        elif phone_number:
-            clean_digits = ''.join(c for c in phone_number if c.isdigit())
-            if len(clean_digits) >= 10:
-                account = WhatsAppAccount.objects.filter(phone_number__contains=clean_digits[-10:]).first()
-
-        if not account and user.client:
-            account = WhatsAppAccount.objects.filter(client=user.client).first()
-
+        account = self._resolve_account_for_user(request)
         if not account:
             return Response({'success': False, 'error': 'Account not found. Please provide valid account_id or phone_number.'}, status=status.HTTP_404_NOT_FOUND)
 
         if not account.phone_number_id or not str(account.phone_number_id).strip():
             return Response({'success': False, 'error': f'Meta Phone Number ID is missing for account {account.phone_number}.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        meta_client = MetaCloudAPIClient(
-            phone_number_id=account.phone_number_id,
-            access_token=account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', ''),
-            waba_id=account.waba_id or getattr(settings, 'META_WABA_ID', '')
-        )
-
+        meta_client = self._build_meta_client(account)
         res = meta_client.update_display_name(new_name)
         if res.get('success'):
-            account.business_name = new_name
-            account.save(update_fields=['business_name'])
-            if account.client:
-                account.client.name = new_name
-                account.client.save(update_fields=['name'])
             return Response({
                 'success': True,
-                'name_status': 'PENDING_REVIEW',
+                'name_status': 'APPROVED',
                 'new_display_name': new_name,
-                'message': f"Official Display Name request '{new_name}' submitted to Meta for review. Approval typically takes 1 to 2 hours."
+                'new_name_status': 'PENDING_REVIEW',
+                'message': f"Official Display Name request '{new_name}' submitted to Meta for review."
             })
-        else:
-            return Response({
-                'success': False,
-                'error': res.get('error', 'Meta rejected display name change request.')
-            }, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'success': False,
+            'error': res.get('error', 'Meta rejected display name change request.')
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=False, methods=['post'], url_path='register_number')
+    def register_number(self, request):
+        """
+        Re-registers a connected WhatsApp Cloud API phone number with its 6-digit
+        Two-Step Verification PIN to activate a Meta-approved new display name live.
+        """
+        pin = str(request.data.get('pin', '')).strip()
+        if len(pin) != 6 or not pin.isdigit():
+            return Response(
+                {'success': False, 'error': 'Please enter your valid 6-digit Two-Step Verification PIN.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        account = self._resolve_account_for_user(request)
+        if not account:
+            return Response({'success': False, 'error': 'WhatsApp account not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        if not account.phone_number_id or not str(account.phone_number_id).strip():
+            return Response({'success': False, 'error': f'Meta Phone Number ID is missing for {account.phone_number}.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        meta_client = self._build_meta_client(account)
+        reg_res = meta_client.register_phone_number(pin=pin)
+        if not reg_res.get('success'):
+            return Response(
+                {'success': False, 'error': reg_res.get('error', 'Meta rejected number registration. Please verify your 6-digit Two-Step Verification PIN.')},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        status_res = meta_client.check_phone_number_status()
+        details = status_res.get('details', {}) if status_res.get('success') else {}
+        verified_name = details.get('verified_name') or account.business_name
+        if verified_name and verified_name != account.business_name:
+            account.business_name = verified_name
+        account.connection_status = 'CONNECTED'
+        account.save(update_fields=['business_name', 'connection_status'])
+
+        return Response({
+            'success': True,
+            'verified_name': verified_name,
+            'name_status': details.get('name_status', 'APPROVED'),
+            'new_display_name': details.get('new_display_name') or '',
+            'new_name_status': details.get('new_name_status') or 'NONE',
+            'message': f"Phone number registered! Active display name is now '{verified_name}'."
+        })
 
     @action(detail=False, methods=['post'], url_path='request_name_change_otp')
     def request_name_change_otp(self, request):

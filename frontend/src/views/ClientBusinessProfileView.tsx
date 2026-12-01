@@ -17,13 +17,11 @@ import {
   AlertCircle,
   X,
   Upload,
-  Edit3,
-  Check,
-  Clock,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { WhatsAppAccount } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { VerifiedDisplayNameField } from '../components/VerifiedDisplayNameField';
 
 export const ClientBusinessProfileView: React.FC = () => {
   const { user } = useAuth();
@@ -51,11 +49,10 @@ export const ClientBusinessProfileView: React.FC = () => {
   const [website2, setWebsite2] = useState('');
   const [customCategory, setCustomCategory] = useState('');
 
-  // Direct Inline Name Edit State
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [tempName, setTempName] = useState('');
-  const [savingName, setSavingName] = useState(false);
-  const [nameStatus, setNameStatus] = useState<'APPROVED' | 'PENDING_REVIEW' | 'DECLINED'>('APPROVED');
+  // Display Name Review & Activation State
+  const [nameStatus, setNameStatus] = useState<string>('APPROVED');
+  const [newDisplayName, setNewDisplayName] = useState('');
+  const [newNameStatus, setNewNameStatus] = useState<string>('NONE');
   const [nameStatusMsg, setNameStatusMsg] = useState('');
 
   // Load Client's WhatsApp Account
@@ -109,9 +106,9 @@ export const ClientBusinessProfileView: React.FC = () => {
         }
         if (p.name_status) {
           setNameStatus(p.name_status);
-        } else if (p.new_name_status) {
-          setNameStatus(p.new_name_status);
         }
+        setNewDisplayName(p.new_display_name || '');
+        setNewNameStatus(p.new_name_status || 'NONE');
       }
     } catch {
       // silent
@@ -255,10 +252,7 @@ export const ClientBusinessProfileView: React.FC = () => {
   };
 
   // Direct Name Save Handler - Submits Official Approval Request to Meta Cloud API
-  const handleSaveNameDirectly = async () => {
-    if (!tempName.trim()) return;
-    setSavingName(true);
-    const updated = tempName.trim();
+  const handleSaveNameDirectly = async (updated: string) => {
     try {
       const res = await api.requestDisplayNameChange({
         new_display_name: updated,
@@ -266,28 +260,52 @@ export const ClientBusinessProfileView: React.FC = () => {
         phone_number: phoneNumber,
       });
 
-      setBusinessName(updated);
-      try {
-        const cached = localStorage.getItem(`bitbyte_client_profile_${user?.id || 'default'}`);
-        const parsed = cached ? JSON.parse(cached) : {};
-        parsed.businessName = updated;
-        localStorage.setItem(`bitbyte_client_profile_${user?.id || 'default'}`, JSON.stringify(parsed));
-      } catch {}
-
-      setIsEditingName(false);
-      setNameStatus('PENDING_REVIEW');
+      setNewDisplayName(updated);
+      setNewNameStatus(res.new_name_status || 'PENDING_REVIEW');
       setNameStatusMsg(res.message || `Approval request for "${updated}" submitted to Meta!`);
       setToast({
         type: 'success',
-        text: `Official Display Name request for "${updated}" submitted to Meta Cloud API! Status: Under Review (~1-2 hrs).`,
+        text: `Official Display Name request for "${updated}" submitted to Meta Cloud API! Status: Under Review.`,
       });
     } catch (err: any) {
       setToast({
         type: 'error',
         text: err.message || 'Meta rejected display name change request.',
       });
-    } finally {
-      setSavingName(false);
+      throw err;
+    }
+  };
+
+  // Register Phone Number with 6-digit PIN to Activate Approved Display Name
+  const handleRegisterWithPin = async (pin: string) => {
+    try {
+      const res = await api.registerWhatsAppNumber({
+        pin,
+        account_id: account?.id,
+        phone_number: phoneNumber,
+      });
+      const liveName = res.verified_name || newDisplayName || businessName;
+      setBusinessName(liveName);
+      setNameStatus(res.name_status || 'APPROVED');
+      setNewDisplayName(res.new_display_name || '');
+      setNewNameStatus(res.new_name_status || 'NONE');
+      setNameStatusMsg('');
+      try {
+        const cached = localStorage.getItem(`bitbyte_client_profile_${user?.id || 'default'}`);
+        const parsed = cached ? JSON.parse(cached) : {};
+        parsed.businessName = liveName;
+        localStorage.setItem(`bitbyte_client_profile_${user?.id || 'default'}`, JSON.stringify(parsed));
+      } catch {}
+      setToast({
+        type: 'success',
+        text: res.message || `Activated display name "${liveName}" on WhatsApp!`,
+      });
+    } catch (err: any) {
+      setToast({
+        type: 'error',
+        text: err.message || 'Failed to register number with Meta. Check your 6-digit Two-Step Verification PIN.',
+      });
+      throw err;
     }
   };
 
@@ -436,106 +454,17 @@ export const ClientBusinessProfileView: React.FC = () => {
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-semibold text-gray-700 block">
-                    Verified Business Name
-                  </label>
-                  {!isEditingName ? (
-                    nameStatus === 'PENDING_REVIEW' ? (
-                      <span
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200"
-                        title="Name verification is in progress on Meta. Next edit can be made once Meta completes review."
-                      >
-                        <Clock className="w-3 h-3 text-amber-600 animate-pulse" />
-                        <span>In Review on Meta</span>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={loading || !account}
-                        onClick={() => {
-                          setTempName(businessName);
-                          setIsEditingName(true);
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 px-2.5 py-0.5 rounded-lg border border-emerald-200 transition-colors"
-                      >
-                        <Edit3 className="w-3 h-3 text-emerald-600" />
-                        <span>Edit Name</span>
-                      </button>
-                    )
-                  ) : (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={handleSaveNameDirectly}
-                        disabled={savingName}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-2.5 py-0.5 rounded-lg transition-colors"
-                      >
-                        <Check className="w-3 h-3" />
-                        <span>{savingName ? 'Saving...' : 'Save'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsEditingName(false)}
-                        className="text-[11px] font-semibold text-gray-500 hover:text-gray-700 px-1.5 py-0.5"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={isEditingName ? tempName : businessName}
-                    onChange={(e) => setTempName(e.target.value)}
-                    disabled={!isEditingName}
-                    placeholder="Enter Verified Business Name"
-                    className={`w-full px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      isEditingName
-                        ? 'bg-white border-2 border-emerald-500 text-gray-900 focus:outline-none shadow-xs'
-                        : 'bg-gray-50 border border-gray-200 text-gray-700 cursor-not-allowed'
-                    }`}
-                  />
-                  {!isEditingName && (
-                    <div className="absolute right-3 top-2.5">
-                      {nameStatus === 'PENDING_REVIEW' ? (
-                        <span title="Under Review by Meta">
-                          <Clock className="w-4 h-4 text-amber-500 animate-pulse" />
-                        </span>
-                      ) : nameStatus === 'DECLINED' ? (
-                        <span title="Declined by Meta">
-                          <AlertCircle className="w-4 h-4 text-rose-500" />
-                        </span>
-                      ) : (
-                        <span title="Verified on WhatsApp">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-1.5">
-                  {nameStatus === 'PENDING_REVIEW' ? (
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      <span>{nameStatusMsg || 'Approval Pending — Under Review by Meta (~1 to 2 hrs)'}</span>
-                    </div>
-                  ) : nameStatus === 'DECLINED' ? (
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
-                      <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                      <span>Declined by Meta (Name does not match business website/branding)</span>
-                    </div>
-                  ) : (
-                    <div className="inline-flex items-center gap-1.5 text-[10px] text-emerald-700 font-semibold">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>Verified & Active on Meta WhatsApp Cloud API</span>
-                    </div>
-                  )}
-                </div>
-              </div>
+              <VerifiedDisplayNameField
+                businessName={businessName}
+                loading={loading}
+                canEdit={Boolean(account)}
+                nameStatus={nameStatus}
+                newDisplayName={newDisplayName}
+                newNameStatus={newNameStatus}
+                nameStatusMsg={nameStatusMsg}
+                onSaveName={handleSaveNameDirectly}
+                onRegisterWithPin={handleRegisterWithPin}
+              />
 
               <div>
                 <label className="font-semibold text-gray-700 block mb-1">
