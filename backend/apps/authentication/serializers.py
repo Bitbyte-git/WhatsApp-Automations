@@ -2,7 +2,8 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate
 from rest_framework_simplejwt.tokens import RefreshToken
 from apps.authentication.models import User
-from apps.clients.models import Client
+from apps.clients.models import Client, ClientMembership
+from apps.billing.models import Wallet
 
 class ClientSimpleSerializer(serializers.ModelSerializer):
     class Meta:
@@ -37,11 +38,21 @@ class RegisterSerializer(serializers.ModelSerializer):
         if not client and client_name:
             client, _ = Client.objects.get_or_create(
                 name=client_name,
-                defaults={'company_email': validated_data.get('email')}
+                defaults={
+                    'company_email': validated_data.get('email', '').strip().lower(),
+                    'phone_number': validated_data.get('phone_number', '').strip(),
+                }
             )
+            Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
             validated_data['client'] = client
 
         user = User.objects.create_user(password=password, **validated_data)
+        if client:
+            ClientMembership.objects.get_or_create(
+                client=client,
+                user=user,
+                defaults={'role': 'ADMIN'},
+            )
         return user
 
 class LoginSerializer(serializers.Serializer):

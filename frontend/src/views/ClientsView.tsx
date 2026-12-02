@@ -1,18 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Building2,
   Plus,
   Search,
   Filter,
   CheckCircle,
+  CheckCircle2,
   XCircle,
   Edit2,
-  ExternalLink,
   Smartphone,
-  Users,
-  Wallet,
-  Clock,
-  AlertTriangle,
+  User,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { Client } from '../types';
@@ -27,11 +26,17 @@ export const ClientsView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [successMsg, setSuccessMsg] = useState('');
 
-  // Form State
+  // Form State (matches self-registration flow for direct client onboarding)
   const [name, setName] = useState('');
+  const [fullName, setFullName] = useState('');
   const [companyEmail, setCompanyEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [address, setAddress] = useState('');
   const [website, setWebsite] = useState('');
   const [notes, setNotes] = useState('');
@@ -59,19 +64,27 @@ export const ClientsView: React.FC = () => {
 
   const handleOpenModal = (client?: Client) => {
     setFormError('');
+    setShowPassword(false);
+    setShowConfirmPassword(false);
     if (client) {
       setEditingClient(client);
       setName(client.name);
+      setFullName('');
       setCompanyEmail(client.company_email);
       setPhoneNumber(client.phone_number || '');
+      setPassword('');
+      setConfirmPassword('');
       setAddress(client.address || '');
       setWebsite(client.website || '');
       setNotes(client.notes || '');
     } else {
       setEditingClient(null);
       setName('');
+      setFullName('');
       setCompanyEmail('');
       setPhoneNumber('');
+      setPassword('');
+      setConfirmPassword('');
       setAddress('');
       setWebsite('');
       setNotes('');
@@ -82,25 +95,42 @@ export const ClientsView: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+
+    if (!editingClient) {
+      if (password.length < 6) {
+        setFormError('Password must be at least 6 characters long.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setFormError('Passwords do not match. Please ensure both passwords match.');
+        return;
+      }
+    }
+
     setFormLoading(true);
 
     try {
-      const payload = {
-        name,
-        company_email: companyEmail,
-        phone_number: phoneNumber,
-        address,
-        website,
-        notes,
+      const payload: Record<string, any> = {
+        name: name.trim(),
+        company_email: companyEmail.trim().toLowerCase(),
+        phone_number: phoneNumber.trim(),
+        address: address.trim(),
+        website: website.trim(),
+        notes: notes.trim(),
       };
 
       if (editingClient) {
         await api.updateClient(editingClient.id, payload);
+        setSuccessMsg(`Client "${payload.name}" updated successfully.`);
       } else {
+        payload.full_name = fullName.trim() || name.trim();
+        payload.password = password;
         await api.createClient(payload);
+        setSuccessMsg(`Client "${payload.name}" created with login access (${payload.company_email}).`);
       }
       setModalOpen(false);
       loadClients();
+      window.dispatchEvent(new Event('bitbyte-clients-updated'));
     } catch (err: any) {
       setFormError(err.message || 'Failed to save client details.');
     } finally {
@@ -135,6 +165,22 @@ export const ClientsView: React.FC = () => {
           Add New Client
         </button>
       </div>
+
+      {successMsg && (
+        <div className="flex items-center justify-between p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg('')}
+            className="text-emerald-700 hover:text-emerald-900 px-1.5"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Filters & Search */}
       <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-card flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -249,52 +295,136 @@ export const ClientsView: React.FC = () => {
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingClient ? `Edit Client: ${editingClient.name}` : 'Add New Client Tenant'}
+        title={editingClient ? `Edit Client: ${editingClient.name}` : 'Create & Register New Client'}
       >
         <form onSubmit={handleSave} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-100 text-rose-700">
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-100 text-rose-700 font-medium">
               {formError}
             </div>
           )}
 
-          <div>
-            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Company / Client Name *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Apex Global Solutions"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                Business / Company Name *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Acme Retail Stores"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            {!editingClient && (
+              <div>
+                <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                  Client Full Name *
+                </label>
+                <div className="relative">
+                  <User className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. John Doe"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
-          <div>
-            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Company Email *</label>
-            <input
-              type="email"
-              required
-              placeholder="billing@company.com"
-              value={companyEmail}
-              onChange={(e) => setCompanyEmail(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                {editingClient ? 'Company Email *' : 'Login / Company Email *'}
+              </label>
+              <input
+                type="email"
+                required
+                placeholder="admin@company.com"
+                value={companyEmail}
+                onChange={(e) => setCompanyEmail(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                {editingClient ? 'Business Phone Number' : 'Phone Number *'}
+              </label>
+              <input
+                type="tel"
+                required={!editingClient}
+                placeholder="+91 98765 43210"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Business Phone Number</label>
-            <input
-              type="text"
-              placeholder="+91 98765 00000"
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
-            />
-          </div>
+          {!editingClient && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-emerald-50/50 border border-emerald-100">
+              <div>
+                <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                  Login Password *
+                </label>
+                <div className="relative">
+                  <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    placeholder="Min 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full pl-8 pr-8 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2.5 top-2 text-gray-400 hover:text-gray-600"
+                  >
+                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                  Confirm Password *
+                </label>
+                <div className="relative">
+                  <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    placeholder="Repeat password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full pl-8 pr-8 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute right-2.5 top-2 text-gray-400 hover:text-gray-600"
+                  >
+                    {showConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div>
-            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Office Address</label>
+            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Office Address (Optional)</label>
             <textarea
               rows={2}
               placeholder="Headquarters address..."
@@ -305,7 +435,7 @@ export const ClientsView: React.FC = () => {
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Website URL</label>
+            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Website URL (Optional)</label>
             <input
               type="url"
               placeholder="https://company.com"

@@ -50,16 +50,22 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
   const [servicesOpen, setServicesOpen] = useState(true);
 
   useEffect(() => {
-    if (user?.role === 'SUPERADMIN') {
-      api.getClients().then((data) => {
-        if (data && data.results) setClients(data.results);
-      }).catch(() => {});
-    }
+    const fetchAdminClients = () => {
+      if (user?.role === 'SUPERADMIN') {
+        api.getClients().then((data) => {
+          if (data && data.results) setClients(data.results);
+        }).catch(() => {});
+      }
+    };
+    fetchAdminClients();
 
     api.getNotifications().then((data) => {
       if (Array.isArray(data)) setNotifications(data);
       else if (data && data.results) setNotifications(data.results);
     }).catch(() => {});
+
+    window.addEventListener('bitbyte-clients-updated', fetchAdminClients);
+    return () => window.removeEventListener('bitbyte-clients-updated', fetchAdminClients);
   }, [user]);
 
   const activeTenantName = user?.role === 'SUPERADMIN'

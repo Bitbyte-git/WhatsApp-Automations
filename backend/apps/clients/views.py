@@ -19,6 +19,11 @@ class ClientViewSet(viewsets.ModelViewSet):
     search_fields = ['name', 'company_email', 'phone_number']
     ordering_fields = ['name', 'created_at', 'status']
 
+    def get_permissions(self):
+        if self.action in ['create', 'update', 'partial_update', 'destroy', 'toggle_status']:
+            return [IsSuperAdminUser()]
+        return [permissions.IsAuthenticated()]
+
     def get_queryset(self):
         user = self.request.user
         if not user.is_authenticated:
@@ -30,9 +35,7 @@ class ClientViewSet(viewsets.ModelViewSet):
         return Client.objects.none()
 
     def perform_create(self, serializer):
-        client = serializer.save()
-        # Automatically create client wallet on client onboarding
-        Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
+        serializer.save()
 
     @action(detail=True, methods=['post'], permission_classes=[IsSuperAdminUser])
     def toggle_status(self, request, pk=None):
