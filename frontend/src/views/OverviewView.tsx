@@ -12,6 +12,9 @@ import {
   ShieldAlert,
   Inbox,
   BarChart2,
+  Plus,
+  Megaphone,
+  FileCode,
 } from 'lucide-react';
 import { OverviewSkeleton } from '../components/Skeleton';
 import { StatCard } from '../components/StatCard';
@@ -94,7 +97,35 @@ export const OverviewView: React.FC<{ onNavigate: (tab: string) => void }> = ({ 
             Real-time multi-tenant WhatsApp Business metrics synced with Neon PostgreSQL.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isSuperadmin && (
+            <button
+              onClick={() => {
+                sessionStorage.setItem('bitbyte_open_create_client', '1');
+                onNavigate('clients');
+              }}
+              className="px-3.5 py-2.5 text-xs font-bold text-[#075E54] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Client</span>
+            </button>
+          )}
+          <button
+            onClick={() => onNavigate('marketing')}
+            className="px-3.5 py-2.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+          >
+            <Megaphone className="w-3.5 h-3.5 text-emerald-600" />
+            <span>New Broadcast</span>
+          </button>
+          {isSuperadmin && (
+            <button
+              onClick={() => onNavigate('templates')}
+              className="px-3.5 py-2.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileCode className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Meta Templates</span>
+            </button>
+          )}
           <button
             onClick={() => onNavigate('inbox')}
             className="px-4 py-2.5 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-md shadow-emerald-950/10 transition-all flex items-center gap-2 cursor-pointer"
@@ -111,37 +142,43 @@ export const OverviewView: React.FC<{ onNavigate: (tab: string) => void }> = ({ 
           title="Total Clients"
           value={stats?.total_clients ?? 0}
           icon={Users}
-          subtext={isSuperadmin ? "Active business tenants" : "Assigned tenant"}
+          subtext={isSuperadmin ? "Click to manage clients" : "Assigned tenant"}
+          onClick={() => isSuperadmin && onNavigate('clients')}
         />
         <StatCard
           title="Connected Accounts"
           value={`${stats?.connected_accounts ?? 0} / ${stats?.total_accounts ?? 0}`}
           icon={Smartphone}
-          subtext="Meta Cloud API status"
+          subtext="Click to view gateways"
+          onClick={() => isSuperadmin && onNavigate('whatsapp-accounts')}
         />
         <StatCard
           title="Messages Sent"
           value={stats?.total_messages_sent ?? 0}
           icon={Send}
-          subtext="Outbound messages"
+          subtext="View message history"
+          onClick={() => onNavigate('message-history')}
         />
         <StatCard
           title="Delivered"
           value={stats?.total_messages_delivered ?? 0}
           icon={CheckCheck}
           subtext="Confirmed by Meta"
+          onClick={() => onNavigate('message-history')}
         />
         <StatCard
           title="Failed"
           value={stats?.total_messages_failed ?? 0}
           icon={AlertCircle}
           subtext="Delivery errors"
+          onClick={() => onNavigate('message-history')}
         />
         <StatCard
           title="Wallet Balance"
           value={`₹${(stats?.total_wallet_balance ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
           icon={Wallet}
-          subtext="Prepaid messaging credits"
+          subtext="Manage wallet & plans"
+          onClick={() => onNavigate('billing')}
         />
       </div>
 

@@ -14,6 +14,7 @@ from apps.chatbot.models import ChatbotConfiguration
 from apps.chatbot.ai_service import ChatbotAIService
 from apps.whatsapp.meta_client import MetaCloudAPIClient
 from apps.whatsapp.serializers import WebhookEventSerializer
+from apps.settings_manager.models import PlatformSetting
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +107,10 @@ class MetaWhatsAppWebhookView(views.APIView):
         token = request.query_params.get('hub.verify_token')
         challenge = request.query_params.get('hub.challenge')
 
-        verify_token = getattr(settings, 'META_VERIFY_TOKEN', 'bitbyte_whatsapp_webhook_token_secure')
+        verify_token = PlatformSetting.get_effective_setting(
+            'META_VERIFY_TOKEN',
+            'bitbyte_whatsapp_webhook_token_secure',
+        )
 
         if mode == 'subscribe' and token == verify_token:
             logger.info("Meta webhook verification challenge succeeded.")
@@ -118,7 +122,7 @@ class MetaWhatsAppWebhookView(views.APIView):
     def post(self, request):
         signature = request.headers.get('X-Hub-Signature-256', '')
         body_bytes = request.body
-        app_secret = getattr(settings, 'META_APP_SECRET', '')
+        app_secret = PlatformSetting.get_effective_setting('META_APP_SECRET', '')
 
         # 1. Signature Verification (when META_APP_SECRET is configured)
         if app_secret:

@@ -631,16 +631,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
           </div>
 
           {/* Category Guidance Notice */}
-          {serviceType === 'MARKETING' && (
-            <div className="mt-2.5 p-2.5 bg-amber-50 border border-amber-200/80 rounded-xl text-[11px] text-amber-900 flex items-start gap-2">
-              <span className="font-extrabold shrink-0 text-amber-700">⚠️ Meta Marketing Pacing Notice:</span>
-              <span>Meta limits marketing promotional messages to users who have not recently opted in (Error 131049). For <strong>100% Guaranteed Instant Delivery</strong> without Meta blocking, switch to the <strong>⚡ Utility Notification (₹0.12)</strong> tab above.</span>
-            </div>
-          )}
           {serviceType === 'UTILITY' && (
             <div className="mt-2.5 p-2.5 bg-blue-50 border border-blue-200/80 rounded-xl text-[11px] text-blue-900 flex items-start gap-2">
-              <span className="font-extrabold shrink-0 text-blue-700">⚡ Guaranteed Instant Delivery:</span>
-              <span>Utility category messages (orders, confirmations, receipts, ticket updates) are never blocked by Meta marketing limits. Official Meta rate: ₹0.12/msg.</span>
+              <span className="font-extrabold shrink-0 text-blue-700">⚡ Instant Delivery:</span>
+              <span>Utility category messages (orders, confirmations, receipts, ticket updates) at official Meta rate: ₹0.12/msg.</span>
             </div>
           )}
         </div>

@@ -43,7 +43,51 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [connectModalOpen, setConnectModalOpen] = useState(false);
+
+  const superadminNavItems = [
+    { id: 'clients', label: 'Clients', icon: Building2 },
+    { id: 'whatsapp-accounts', label: 'WhatsApp Gateways', icon: Smartphone },
+    { id: 'business-profile', label: 'Business Profile', icon: Building },
+    { id: 'templates', label: 'Meta Templates', icon: FileCode },
+    { id: 'webhooks', label: 'API & Webhooks', icon: Webhook },
+    { id: 'meta-balance', label: 'Meta Balance', icon: Wallet },
+    { id: 'settings', label: 'Settings', icon: Settings },
+  ];
+
+  const searchablePages = [
+    { id: 'overview', label: 'Overview Dashboard', hint: 'Stats & Summary' },
+    { id: 'marketing', label: 'Marketing Broadcasts', hint: 'Promotional Campaigns' },
+    { id: 'utility', label: 'Utility Notifications', hint: 'Order & Payment Alerts' },
+    { id: 'authentication', label: 'Authentication / OTP', hint: 'Developer OTP Keys' },
+    { id: 'service', label: 'Customer Service', hint: '24h Free Support' },
+    { id: 'chatbot', label: 'AI Chatbot Builder', hint: 'Auto-Reply & Knowledge' },
+    { id: 'inbox', label: 'Live Chat / Team Inbox', hint: 'Customer Conversations' },
+    { id: 'message-history', label: 'Message History', hint: 'Delivery Logs' },
+    { id: 'contacts', label: 'Contacts', hint: 'Audience & Opt-ins' },
+    { id: 'transactions', label: 'Transactions', hint: 'Wallet & Billing Ledger' },
+    { id: 'billing', label: 'Wallet & Plans', hint: 'Credits & Recharge' },
+    { id: 'analytics', label: 'Reports & Analytics', hint: 'Charts & Delivery' },
+    ...(user?.role === 'SUPERADMIN'
+      ? superadminNavItems.map((item) => ({ id: item.id, label: item.label, hint: 'Superadmin' }))
+      : []),
+  ];
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const matchedPages = trimmedQuery
+    ? searchablePages.filter(
+        (p) => p.label.toLowerCase().includes(trimmedQuery) || p.hint.toLowerCase().includes(trimmedQuery)
+      )
+    : [];
+  const matchedClients =
+    trimmedQuery && user?.role === 'SUPERADMIN'
+      ? clients.filter(
+          (c) =>
+            c.name.toLowerCase().includes(trimmedQuery) ||
+            (c.company_email || '').toLowerCase().includes(trimmedQuery)
+        )
+      : [];
 
   // Services Dropdown Toggle
   const isServiceActive = ['marketing', 'utility', 'authentication', 'service', 'campaigns', 'chatbot'].includes(currentTab);
@@ -314,55 +358,27 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
           {user?.role === 'SUPERADMIN' && (
             <div className="pt-3 border-t border-slate-100 space-y-1">
               <p className="px-3 text-[10px] uppercase font-bold text-slate-400 tracking-wider">Superadmin</p>
-              <button
-                onClick={() => { setCurrentTab('clients'); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center px-3.5 py-2 rounded-lg text-xs font-medium ${currentTab === 'clients' ? 'bg-[#075E54] text-white' : 'text-gray-600 hover:bg-slate-50'}`}
-              >
-                <Building2 className="w-4 h-4 mr-2.5 text-gray-400" />
-                <span>Clients</span>
-              </button>
-              <button
-                onClick={() => { setCurrentTab('whatsapp-accounts'); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center px-3.5 py-2 rounded-lg text-xs font-medium ${currentTab === 'whatsapp-accounts' ? 'bg-[#075E54] text-white' : 'text-gray-600 hover:bg-slate-50'}`}
-              >
-                <Smartphone className="w-4 h-4 mr-2.5 text-gray-400" />
-                <span>WhatsApp Gateways</span>
-              </button>
-              <button
-                onClick={() => { setCurrentTab('business-profile'); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center px-3.5 py-2 rounded-lg text-xs font-medium ${currentTab === 'business-profile' ? 'bg-[#075E54] text-white' : 'text-gray-600 hover:bg-slate-50'}`}
-              >
-                <Building2 className="w-4 h-4 mr-2.5 text-gray-400" />
-                <span>Business Profile</span>
-              </button>
-              <button
-                onClick={() => { setCurrentTab('templates'); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center px-3.5 py-2 rounded-lg text-xs font-medium ${currentTab === 'templates' ? 'bg-[#075E54] text-white' : 'text-gray-600 hover:bg-slate-50'}`}
-              >
-                <FileCode className="w-4 h-4 mr-2.5 text-gray-400" />
-                <span>Meta Templates</span>
-              </button>
-              <button
-                onClick={() => { setCurrentTab('webhooks'); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center px-3.5 py-2 rounded-lg text-xs font-medium ${currentTab === 'webhooks' ? 'bg-[#075E54] text-white' : 'text-gray-600 hover:bg-slate-50'}`}
-              >
-                <Webhook className="w-4 h-4 mr-2.5 text-gray-400" />
-                <span>API & Webhooks</span>
-              </button>
-              <button
-                onClick={() => { setCurrentTab('meta-balance'); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center px-3.5 py-2 rounded-lg text-xs font-medium ${currentTab === 'meta-balance' ? 'bg-[#075E54] text-white' : 'text-gray-600 hover:bg-slate-50'}`}
-              >
-                <Wallet className="w-4 h-4 mr-2.5 text-gray-400" />
-                <span>Meta Balance</span>
-              </button>
-              <button
-                onClick={() => { setCurrentTab('settings'); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center px-3.5 py-2 rounded-lg text-xs font-medium ${currentTab === 'settings' ? 'bg-[#075E54] text-white' : 'text-gray-600 hover:bg-slate-50'}`}
-              >
-                <Settings className="w-4 h-4 mr-2.5 text-gray-400" />
-                <span>Settings</span>
-              </button>
+              {superadminNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = currentTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setCurrentTab(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center px-3.5 py-2 rounded-xl text-xs font-medium transition-all ${
+                      isActive
+                        ? 'bg-[#075E54] text-white shadow-sm'
+                        : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 mr-2.5 transition-colors ${isActive ? 'text-[#25D366]' : 'text-gray-400'}`} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -418,16 +434,93 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
 
           {/* Right Header Icons */}
           <div className="flex items-center space-x-3 sm:space-x-4">
-            {/* Search Input */}
+            {/* Quick Jump Global Search */}
             <div className="hidden md:flex items-center relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3" />
               <input
                 type="text"
-                placeholder="Global search..."
+                placeholder="Quick search pages or clients..."
                 value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs w-48 focus:outline-none focus:w-64 focus:border-[#075E54] focus:bg-white transition-all"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && trimmedQuery) {
+                    if (matchedPages.length > 0) {
+                      setCurrentTab(matchedPages[0].id);
+                      setSearchQuery('');
+                    } else if (matchedClients.length > 0) {
+                      setCurrentTab('clients');
+                      setSearchQuery('');
+                    }
+                  } else if (e.key === 'Escape') {
+                    setSearchQuery('');
+                  }
+                }}
+                className="pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs w-52 focus:outline-none focus:w-72 focus:border-[#075E54] focus:bg-white transition-all"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+
+              {searchFocused && trimmedQuery && (
+                <div className="absolute top-full left-0 mt-1.5 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 max-h-80 overflow-y-auto">
+                  {matchedPages.length === 0 && matchedClients.length === 0 ? (
+                    <p className="px-3.5 py-2.5 text-xs text-slate-400">No matching pages or clients.</p>
+                  ) : (
+                    <>
+                      {matchedPages.length > 0 && (
+                        <div>
+                          <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Pages
+                          </p>
+                          {matchedPages.slice(0, 6).map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onMouseDown={() => {
+                                setCurrentTab(p.id);
+                                setSearchQuery('');
+                              }}
+                              className="w-full text-left px-3.5 py-2 hover:bg-emerald-50 flex items-center justify-between text-xs"
+                            >
+                              <span className="font-semibold text-slate-800">{p.label}</span>
+                              <span className="text-[10px] text-emerald-700 font-medium">{p.hint}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {matchedClients.length > 0 && (
+                        <div className={matchedPages.length > 0 ? 'mt-1 pt-1 border-t border-slate-100' : ''}>
+                          <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Clients
+                          </p>
+                          {matchedClients.slice(0, 5).map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onMouseDown={() => {
+                                setCurrentTab('clients');
+                                setSearchQuery('');
+                              }}
+                              className="w-full text-left px-3.5 py-2 hover:bg-emerald-50 flex items-center justify-between text-xs"
+                            >
+                              <span className="font-semibold text-slate-800">{c.name}</span>
+                              <span className="text-[10px] text-slate-400 font-mono">#{c.id}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Superadmin Platform Indicator (No client impersonation switcher) */}

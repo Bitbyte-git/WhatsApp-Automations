@@ -9,6 +9,8 @@ import {
   Edit2,
   Smartphone,
   User,
+  Users,
+  Wallet,
   Lock,
   Eye,
   EyeOff,
@@ -43,6 +45,13 @@ export const ClientsView: React.FC = () => {
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState('');
 
+  // Quick Wallet Top-Up State
+  const [rechargeClient, setRechargeClient] = useState<Client | null>(null);
+  const [rechargeAmount, setRechargeAmount] = useState('500');
+  const [rechargeRef, setRechargeRef] = useState('');
+  const [recharging, setRecharging] = useState(false);
+  const [rechargeError, setRechargeError] = useState('');
+
   const loadClients = async () => {
     setLoading(true);
     try {
@@ -61,6 +70,40 @@ export const ClientsView: React.FC = () => {
   useEffect(() => {
     loadClients();
   }, [search, statusFilter]);
+
+  useEffect(() => {
+    if (sessionStorage.getItem('bitbyte_open_create_client') === '1') {
+      sessionStorage.removeItem('bitbyte_open_create_client');
+      handleOpenModal();
+    }
+  }, []);
+
+  const handleQuickRecharge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rechargeClient) return;
+    const amt = parseFloat(rechargeAmount);
+    if (!amt || amt <= 0) {
+      setRechargeError('Enter a valid amount greater than 0.');
+      return;
+    }
+    setRechargeError('');
+    setRecharging(true);
+    try {
+      await api.rechargeWallet({
+        client_id: rechargeClient.id,
+        amount: amt,
+        payment_method: 'ADMIN_CREDIT',
+        reference_id: rechargeRef.trim() || undefined,
+      });
+      setSuccessMsg(`Added ₹${amt.toFixed(2)} to "${rechargeClient.name}" wallet.`);
+      setRechargeClient(null);
+      loadClients();
+    } catch (err: any) {
+      setRechargeError(err.message || 'Failed to recharge client wallet.');
+    } finally {
+      setRecharging(false);
+    }
+  };
 
   const handleOpenModal = (client?: Client) => {
     setFormError('');
@@ -242,7 +285,13 @@ export const ClientsView: React.FC = () => {
                   <tr key={c.id} className="hover:bg-gray-50/60 transition-colors">
                     <td className="py-3.5 px-4 font-semibold text-gray-900">
                       <div>{c.name}</div>
-                      <span className="text-[10px] text-gray-400 font-mono">Tenant ID: #{c.id}</span>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="text-[10px] text-gray-400 font-mono">Tenant ID: #{c.id}</span>
+                        <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold">
+                          <Users className="w-2.5 h-2.5" />
+                          {(c as any).users_count ?? 0} login
+                        </span>
+                      </div>
                     </td>
                     <td className="py-3.5 px-4">
                       <div>{c.company_email}</div>
@@ -258,7 +307,23 @@ export const ClientsView: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-3.5 px-4 font-bold text-gray-900">
-                      ₹{parseFloat(String(c.wallet_balance || 0)).toFixed(2)}
+                      <div className="flex items-center gap-2">
+                        <span>₹{parseFloat(String(c.wallet_balance || 0)).toFixed(2)}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRechargeClient(c);
+                            setRechargeAmount('500');
+                            setRechargeRef('');
+                            setRechargeError('');
+                          }}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
+                          title="Quick wallet top-up"
+                        >
+                          <Wallet className="w-2.5 h-2.5" />
+                          <span>+₹</span>
+                        </button>
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-gray-500">
                       {new Date(c.created_at).toLocaleDateString()}
@@ -459,6 +524,81 @@ export const ClientsView: React.FC = () => {
               className="px-4 py-2 bg-[#075E54] hover:bg-[#064E3B] text-white rounded-xl font-semibold shadow-sm disabled:opacity-50"
             >
               {formLoading ? 'Saving...' : editingClient ? 'Update Client' : 'Create Client'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Quick Wallet Top-Up Modal */}
+      <Modal
+        isOpen={Boolean(rechargeClient)}
+        onClose={() => setRechargeClient(null)}
+        title={`Quick Wallet Recharge: ${rechargeClient?.name || ''}`}
+      >
+        <form onSubmit={handleQuickRecharge} className="space-y-4 text-xs">
+          {rechargeError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-100 text-rose-700 font-medium">
+              {rechargeError}
+            </div>
+          )}
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-between">
+            <span className="text-emerald-900 font-semibold">Current Wallet Balance</span>
+            <span className="font-black text-emerald-800 text-sm">
+              ₹{parseFloat(String(rechargeClient?.wallet_balance || 0)).toFixed(2)}
+            </span>
+          </div>
+          <div>
+            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+              Amount to Add (INR ₹) *
+            </label>
+            <input
+              type="number"
+              min={1}
+              step="any"
+              required
+              value={rechargeAmount}
+              onChange={(e) => setRechargeAmount(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 font-bold"
+            />
+            <div className="flex items-center gap-2 mt-2">
+              {['250', '500', '1000', '2500'].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setRechargeAmount(preset)}
+                  className="px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-emerald-50 border border-gray-200 text-[11px] font-semibold text-gray-700"
+                >
+                  +₹{preset}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+              Reference / Note (Optional)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. UPI Ref #123456 or Admin Credit"
+              value={rechargeRef}
+              onChange={(e) => setRechargeRef(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+          <div className="pt-2 flex justify-end space-x-2">
+            <button
+              type="button"
+              onClick={() => setRechargeClient(null)}
+              className="px-4 py-2 border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={recharging}
+              className="px-4 py-2 bg-[#075E54] hover:bg-[#064E3B] text-white rounded-xl font-semibold shadow-sm disabled:opacity-50"
+            >
+              {recharging ? 'Adding...' : `Add ₹${rechargeAmount || 0}`}
             </button>
           </div>
         </form>

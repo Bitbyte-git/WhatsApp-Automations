@@ -664,9 +664,11 @@ class MetaConfigStatusView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        has_global_token = bool(getattr(settings, 'META_SYSTEM_USER_TOKEN', ''))
-        app_id = getattr(settings, 'META_APP_ID', '')
-        verify_token = getattr(settings, 'META_VERIFY_TOKEN', '')
+        from apps.settings_manager.models import PlatformSetting
+        has_global_token = bool(PlatformSetting.get_effective_setting('META_SYSTEM_USER_TOKEN', ''))
+        app_id = PlatformSetting.get_effective_setting('META_APP_ID', '')
+        app_secret = PlatformSetting.get_effective_setting('META_APP_SECRET', '')
+        verify_token = PlatformSetting.get_effective_setting('META_VERIFY_TOKEN', '')
 
         user = request.user
         accounts_count = 0
@@ -687,6 +689,7 @@ class MetaConfigStatusView(views.APIView):
             'status_message': status_message,
             'gateway_provider': 'META' if is_configured else 'NONE',
             'meta_app_id_configured': bool(app_id),
+            'meta_app_secret_configured': bool(app_secret),
             'meta_verify_token_configured': bool(verify_token),
             'meta_system_token_configured': has_global_token,
             'total_accounts': accounts_count,

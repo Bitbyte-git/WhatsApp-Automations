@@ -8,6 +8,7 @@ interface StatCardProps {
   subtext?: string;
   trend?: string;
   trendPositive?: boolean;
+  onClick?: () => void;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({
@@ -17,9 +18,15 @@ export const StatCard: React.FC<StatCardProps> = ({
   subtext,
   trend,
   trendPositive,
+  onClick,
 }) => {
   return (
-    <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md hover:border-emerald-300 transition-all duration-200">
+    <div
+      onClick={onClick}
+      className={`bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md hover:border-emerald-300 transition-all duration-200 ${
+        onClick ? 'cursor-pointer active:scale-[0.99]' : ''
+      }`}
+    >
       <div className="flex items-center justify-between">
         <div>
           <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{title}</p>

@@ -20,6 +20,19 @@ class PlatformSetting(models.Model):
         return obj.value if obj else default
 
     @classmethod
+    def get_effective_setting(cls, key, default=''):
+        """Returns stripped value from PlatformSetting DB first, falling back to Django settings/.env."""
+        from django.conf import settings
+        try:
+            db_val = cls.get_setting(key, '')
+            if db_val and str(db_val).strip():
+                return str(db_val).strip()
+        except Exception:
+            pass
+        env_val = getattr(settings, key, default)
+        return str(env_val).strip() if env_val else default
+
+    @classmethod
     def set_setting(cls, key, value, description='', is_secret=False):
         obj, _ = cls.objects.update_or_create(
             key=key,

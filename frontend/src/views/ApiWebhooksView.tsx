@@ -86,10 +86,17 @@ export const ApiWebhooksView: React.FC = () => {
               Meta WhatsApp Webhook Configuration
             </h3>
           </div>
-          <span className="flex items-center text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-            <ShieldCheck className="w-3.5 h-3.5 mr-1 text-emerald-600" />
-            HMAC-SHA256 Signature Guard Active
-          </span>
+          {metaStatus?.meta_app_secret_configured ? (
+            <span className="flex items-center text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+              <ShieldCheck className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+              HMAC-SHA256 Signature Guard Active
+            </span>
+          ) : (
+            <span className="flex items-center text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
+              <ShieldCheck className="w-3.5 h-3.5 mr-1 text-amber-600" />
+              App Secret Not Set (Add in Settings)
+            </span>
+          )}
         </div>
 
         <p className="text-xs text-gray-600 leading-relaxed">
