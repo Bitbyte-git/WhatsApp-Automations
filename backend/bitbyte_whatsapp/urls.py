@@ -44,9 +44,16 @@ urlpatterns = [
     path('api/v1/otp/send/', include('apps.templates_manager.urls_otp')),
 ]
 
-# Serve React SPA index.html for frontend routes if built
+# Serve React SPA assets and index.html for frontend routes if built
+frontend_assets_dir = settings.FRONTEND_DIST / 'assets'
+if frontend_assets_dir.exists():
+    from django.views.static import serve
+    urlpatterns.append(
+        re_path(r'^assets/(?P<path>.*)$', serve, {'document_root': str(frontend_assets_dir)}, name='frontend-assets')
+    )
+
 frontend_index = settings.BASE_DIR.parent / 'frontend' / 'dist' / 'index.html'
 if frontend_index.exists():
     urlpatterns.append(
-        re_path(r'^(?!api/|admin/|static/|media/).*$', TemplateView.as_view(template_name='index.html'), name='frontend-spa')
+        re_path(r'^(?!api/|admin/|static/|media/|assets/).*$', TemplateView.as_view(template_name='index.html'), name='frontend-spa')
     )
