@@ -533,7 +533,7 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
             }`}
           >
             <ShieldCheck className="w-4 h-4" />
-            <span>Connect Number (OTP)</span>
+            <span>Connect Number</span>
           </button>
           <button
             onClick={() => setActiveTab('contacts')}
@@ -553,7 +553,8 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
           {/* TAB 1: WhatsApp Number OTP Connection */}
           {activeTab === 'otp' && (
             <div>
-              {/* Progress Steps */}
+              {/* Progress Steps (shown for Manual OTP or after connection) */}
+              {(connectMode === 'otp' || step >= 2) && (
               <div className="flex items-center justify-between mb-6 px-2">
                 <div className="flex items-center space-x-2">
                   <span
@@ -564,7 +565,7 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                     1
                   </span>
                   <span className={`text-xs font-bold ${step >= 1 ? 'text-slate-900' : 'text-slate-400'}`}>
-                    Number & Rules
+                    Number &amp; Rules
                   </span>
                 </div>
                 <div className={`h-0.5 flex-1 mx-3 ${step >= 2 ? 'bg-emerald-500' : 'bg-slate-200'}`} />
@@ -594,6 +595,7 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                   </span>
                 </div>
               </div>
+              )}
 
               {/* STEP 1: Choose Embedded Signup (Own WABA) or Manual OTP */}
               {step === 1 && (
@@ -640,27 +642,14 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                           <span>Connect Your Own Business &amp; WhatsApp Number</span>
                         </div>
                         <p className="text-emerald-900 leading-relaxed">
-                          Recommended for all client businesses. Sign in via Meta&apos;s official popup to create or select
-                          your own WhatsApp Business Account (WABA), approve your own Shop/Brand Name, and activate your phone number automatically.
+                          Sign in with your Facebook Business account to connect your WhatsApp Business number and verify your shop display name in 1 step.
                         </p>
-                        <ul className="space-y-1 text-[11px] text-emerald-800 pt-1">
-                          <li>• Dedicated isolated WABA per client (supports 1,000+ clients)</li>
-                          <li>• Fast display name approval matching your own business</li>
-                          <li>• Up to 250–6,000 dedicated templates &amp; automatic webhook sync</li>
-                        </ul>
                       </div>
 
-                      {!metaConfig?.embedded_signup_ready && (
-                        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
-                          <p className="font-bold text-amber-950">One-Time Admin Setup Status:</p>
-                          <div className="grid grid-cols-3 gap-2 text-[11px] font-semibold">
-                            <span>App ID: {metaConfig?.meta_app_id_configured ? '✅ Ready' : '❌ Missing'}</span>
-                            <span>App Secret: {metaConfig?.meta_app_secret_configured ? '✅ Ready' : '❌ Missing'}</span>
-                            <span>Config ID: {metaConfig?.meta_embedded_config_configured ? '✅ Ready' : '❌ Missing'}</span>
-                          </div>
-                          <p className="text-[11px] text-amber-800">
-                            Superadmin can add missing Meta credentials in <strong>Settings</strong>. Meanwhile, you can use the <strong>Manual OTP Setup</strong> tab.
-                          </p>
+                      {user?.role === 'SUPERADMIN' && metaConfig && !metaConfig.embedded_signup_ready && (
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                          <span className="font-bold">Admin Setup Pending:</span>{' '}
+                          Add {!metaConfig.meta_app_secret_configured ? 'App Secret' : ''}{!metaConfig.meta_app_secret_configured && !metaConfig.meta_embedded_config_configured ? ' & ' : ''}{!metaConfig.meta_embedded_config_configured ? 'Embedded Config ID' : ''} in <strong>Settings</strong> to enable 1-Click Facebook Signup.
                         </div>
                       )}
 
