@@ -3,6 +3,8 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.conf import settings
+from django.utils import timezone
+from apps.clients.models import Client
 from apps.whatsapp.models import WhatsAppAccount, WebhookEvent
 from apps.whatsapp.serializers import WhatsAppAccountSerializer, WebhookEventSerializer
 from apps.whatsapp.meta_client import MetaCloudAPIClient
@@ -594,6 +596,184 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
             'error': result.get('error', 'Failed to verify OTP code with Meta.')
         }, status=status.HTTP_400_BAD_REQUEST)
 
+    @action(detail=False, methods=['post'], url_path='embedded_signup')
+    def embedded_signup(self, request):
+        """
+        Official Meta Tech Provider Embedded Signup Onboarding Endpoint.
+        Exchanges OAuth authorization code for a client-scoped token, subscribes app webhook
+        to the client's own WABA ID, registers the phone number, and saves an isolated WhatsAppAccount.
+        """
+        from apps.settings_manager.models import PlatformSetting
+
+        user = request.user
+        target_client = user.client if not user.is_superadmin else None
+        if not target_client and user.is_superadmin:
+            cid = request.data.get('client_id') or request.headers.get('X-Tenant-ID')
+            if cid:
+                target_client = Client.objects.filter(id=cid).first()
+            if not target_client:
+                target_client = (
+                    Client.objects.filter(name__icontains='bit byte').first()
+                    or Client.objects.first()
+                )
+
+        if not target_client:
+            return Response(
+                {'success': False, 'error': 'Client organization not found for this user.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        code = str(request.data.get('code', '')).strip()
+        waba_id = str(request.data.get('waba_id', '')).strip()
+        phone_number_id = str(request.data.get('phone_number_id', '')).strip()
+        pin = str(request.data.get('pin', '123456') or '123456').strip()
+        business_name_override = str(request.data.get('business_name', '')).strip()
+
+        if not code:
+            return Response(
+                {'success': False, 'error': 'Meta Embedded Signup authorization code is required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        app_id = PlatformSetting.get_effective_setting('META_APP_ID', '')
+        app_secret = PlatformSetting.get_effective_setting('META_APP_SECRET', '')
+        graph_version = PlatformSetting.get_effective_setting('META_GRAPH_VERSION', 'v21.0')
+
+        if not app_id or not app_secret:
+            return Response(
+                {
+                    'success': False,
+                    'error': 'Meta App ID and Meta App Secret must be configured in Admin Settings before Embedded Signup can exchange tokens.',
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # 1. Exchange short-lived JS SDK code for scoped access token
+        ex_res = MetaCloudAPIClient.exchange_oauth_code(
+            code=code,
+            app_id=app_id,
+            app_secret=app_secret,
+            graph_version=graph_version,
+        )
+        if not ex_res.get('success'):
+            return Response(
+                {'success': False, 'error': ex_res.get('error', 'Failed to exchange code with Meta.')},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        access_token = ex_res['access_token']
+
+        # 2. Discover WABA ID from /debug_token if postMessage did not supply it
+        if not waba_id:
+            dbg = MetaCloudAPIClient.inspect_debug_token(
+                input_token=access_token,
+                app_id=app_id,
+                app_secret=app_secret,
+                graph_version=graph_version,
+            )
+            if dbg.get('waba_ids'):
+                waba_id = dbg['waba_ids'][0]
+
+        if not waba_id:
+            return Response(
+                {'success': False, 'error': 'Could not determine WhatsApp Business Account ID (WABA ID) from Meta signup.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        client_meta = MetaCloudAPIClient(
+            phone_number_id=phone_number_id,
+            access_token=access_token,
+            waba_id=waba_id,
+        )
+
+        # 3. Subscribe BitByte webhook to the client's own WABA
+        sub_res = client_meta.subscribe_app_to_waba()
+        webhook_ok = bool(sub_res.get('success'))
+
+        # 4. Resolve phone number metadata from Meta WABA
+        phones_res = client_meta.get_waba_phone_numbers()
+        phone_record = None
+        if phones_res.get('success') and phones_res.get('phone_numbers'):
+            all_phones = phones_res['phone_numbers']
+            if phone_number_id:
+                phone_record = next((p for p in all_phones if str(p.get('id')) == phone_number_id), None)
+            if not phone_record:
+                phone_record = all_phones[0]
+                phone_number_id = str(phone_record.get('id', ''))
+                client_meta.phone_number_id = phone_number_id
+
+        if not phone_number_id:
+            return Response(
+                {'success': False, 'error': 'No WhatsApp phone number found inside the authorized WABA.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Fallback direct check if list endpoint lacked fields
+        if not phone_record:
+            st_res = client_meta.check_phone_number_status()
+            if st_res.get('success'):
+                phone_record = st_res.get('details', {})
+
+        display_phone = (phone_record or {}).get('display_phone_number', '')
+        clean_e164 = '+' + ''.join(ch for ch in display_phone if ch.isdigit()) if display_phone else f"+{phone_number_id}"
+        verified_name = business_name_override or (phone_record or {}).get('verified_name') or target_client.name
+        quality = (phone_record or {}).get('quality_rating') or 'GREEN'
+        if quality not in dict(WhatsAppAccount.QUALITY_CHOICES):
+            quality = 'UNKNOWN'
+        meta_status = (phone_record or {}).get('status', '')
+
+        # 5. Register phone number on Cloud API if not already CONNECTED
+        if meta_status != 'CONNECTED':
+            if len(pin) == 6 and pin.isdigit():
+                client_meta.register_phone_number(pin=pin)
+
+        # 6. Save isolated WhatsAppAccount strictly owned by target_client & client's own WABA
+        has_existing = WhatsAppAccount.objects.filter(client=target_client).exists()
+        account_obj = WhatsAppAccount.objects.filter(phone_number_id=phone_number_id).first()
+        if account_obj and account_obj.client_id != target_client.id and not user.is_superadmin:
+            return Response(
+                {'success': False, 'error': 'This WhatsApp Phone Number ID is already connected to another workspace.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not account_obj:
+            account_obj = WhatsAppAccount.objects.create(
+                client=target_client,
+                business_name=verified_name,
+                waba_id=waba_id,
+                phone_number=clean_e164,
+                phone_number_id=phone_number_id,
+                display_phone_number=display_phone or clean_e164,
+                quality_rating=quality,
+                connection_status='CONNECTED',
+                account_status='ACTIVE',
+                is_default=not has_existing,
+                access_token=access_token,
+                webhook_verified=webhook_ok,
+            )
+        else:
+            account_obj.client = target_client
+            account_obj.business_name = verified_name
+            account_obj.waba_id = waba_id
+            account_obj.phone_number = clean_e164
+            account_obj.display_phone_number = display_phone or clean_e164
+            account_obj.quality_rating = quality
+            account_obj.connection_status = 'CONNECTED'
+            account_obj.account_status = 'ACTIVE'
+            account_obj.access_token = access_token
+            account_obj.webhook_verified = webhook_ok
+            account_obj.save()
+
+        return Response({
+            'success': True,
+            'message': f'WhatsApp Business "{verified_name}" ({display_phone or clean_e164}) connected with its own isolated WABA!',
+            'account': WhatsAppAccountSerializer(account_obj).data,
+            'waba_id': waba_id,
+            'phone_number_id': phone_number_id,
+            'phone_number': display_phone or clean_e164,
+            'business_name': verified_name,
+            'webhook_verified': webhook_ok,
+        })
+
     @action(detail=False, methods=['get'])
     def meta_balance(self, request):
         """
@@ -668,7 +848,9 @@ class MetaConfigStatusView(views.APIView):
         has_global_token = bool(PlatformSetting.get_effective_setting('META_SYSTEM_USER_TOKEN', ''))
         app_id = PlatformSetting.get_effective_setting('META_APP_ID', '')
         app_secret = PlatformSetting.get_effective_setting('META_APP_SECRET', '')
+        embedded_config_id = PlatformSetting.get_effective_setting('META_EMBEDDED_CONFIG_ID', '')
         verify_token = PlatformSetting.get_effective_setting('META_VERIFY_TOKEN', '')
+        graph_version = PlatformSetting.get_effective_setting('META_GRAPH_VERSION', 'v21.0')
 
         user = request.user
         accounts_count = 0
@@ -688,8 +870,13 @@ class MetaConfigStatusView(views.APIView):
             'is_configured': is_configured,
             'status_message': status_message,
             'gateway_provider': 'META' if is_configured else 'NONE',
+            'meta_app_id': app_id,
+            'meta_embedded_config_id': embedded_config_id,
+            'graph_version': graph_version,
+            'embedded_signup_ready': bool(app_id and app_secret and embedded_config_id),
             'meta_app_id_configured': bool(app_id),
             'meta_app_secret_configured': bool(app_secret),
+            'meta_embedded_config_configured': bool(embedded_config_id),
             'meta_verify_token_configured': bool(verify_token),
             'meta_system_token_configured': has_global_token,
             'total_accounts': accounts_count,

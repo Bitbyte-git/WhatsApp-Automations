@@ -31,6 +31,7 @@ export const SettingsView: React.FC = () => {
   // Editable Meta settings
   const [metaAppId, setMetaAppId] = useState('');
   const [metaAppSecret, setMetaAppSecret] = useState('');
+  const [metaEmbeddedConfigId, setMetaEmbeddedConfigId] = useState('');
   const [metaVerifyToken, setMetaVerifyToken] = useState('bitbyte_whatsapp_webhook_token_secure');
   const [metaSystemToken, setMetaSystemToken] = useState('');
 
@@ -43,8 +44,10 @@ export const SettingsView: React.FC = () => {
 
       // Populate meta fields from loaded platform settings
       const appIdSetting = list.find((s: any) => s.key === 'META_APP_ID');
+      const configIdSetting = list.find((s: any) => s.key === 'META_EMBEDDED_CONFIG_ID');
       const verifyTokenSetting = list.find((s: any) => s.key === 'META_VERIFY_TOKEN');
       if (appIdSetting) setMetaAppId(appIdSetting.value);
+      if (configIdSetting) setMetaEmbeddedConfigId(configIdSetting.value);
       if (verifyTokenSetting) setMetaVerifyToken(verifyTokenSetting.value);
     } catch {
       setSettingsList([]);
@@ -67,7 +70,10 @@ export const SettingsView: React.FC = () => {
         await api.updatePlatformSetting({ key: 'META_APP_ID', value: metaAppId, description: 'Meta Developer App ID' });
       }
       if (metaAppSecret) {
-        await api.updatePlatformSetting({ key: 'META_APP_SECRET', value: metaAppSecret, description: 'Meta App Secret', is_secret: true });
+        await api.updatePlatformSetting({ key: 'META_APP_SECRET', value: metaAppSecret, description: 'Meta App Secret for webhook signature verification & OAuth exchange', is_secret: true });
+      }
+      if (metaEmbeddedConfigId) {
+        await api.updatePlatformSetting({ key: 'META_EMBEDDED_CONFIG_ID', value: metaEmbeddedConfigId, description: 'Meta Embedded Signup Configuration ID' });
       }
       if (metaVerifyToken) {
         await api.updatePlatformSetting({ key: 'META_VERIFY_TOKEN', value: metaVerifyToken, description: 'Webhook Verify Token' });
@@ -190,13 +196,26 @@ export const SettingsView: React.FC = () => {
 
               <div>
                 <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
-                  Meta App Secret (HMAC Signature Verification)
+                  Meta App Secret (Webhook Guard &amp; Embedded Signup)
                 </label>
                 <input
                   type="password"
                   placeholder="••••••••••••••••••••••••••••••••"
                   value={metaAppSecret}
                   onChange={(e) => setMetaAppSecret(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                  Meta Embedded Signup Config ID (1,000+ Clients)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 1234567890123456 (from Facebook Login for Business)"
+                  value={metaEmbeddedConfigId}
+                  onChange={(e) => setMetaEmbeddedConfigId(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 font-mono"
                 />
               </div>

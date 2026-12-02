@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Smartphone,
   ShieldCheck,
@@ -17,7 +17,15 @@ import {
   RefreshCw,
   Info,
   ChevronDown,
+  Globe,
 } from 'lucide-react';
+
+declare global {
+  interface Window {
+    FB?: any;
+    fbAsyncInit?: () => void;
+  }
+}
 
 const COUNTRY_CODES = [
   { code: '+91', country: 'India', flag: '🇮🇳' },
@@ -54,6 +62,13 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
   const { user, activeTenantId } = useAuth();
   const [activeTab, setActiveTab] = useState<'otp' | 'contacts'>('otp');
 
+  // Connection Method inside Tab 1: 'embedded' (Client's Own WABA) | 'otp' (Manual OTP)
+  const [connectMode, setConnectMode] = useState<'embedded' | 'otp'>('embedded');
+  const [metaConfig, setMetaConfig] = useState<any>(null);
+  const [sdkReady, setSdkReady] = useState(false);
+  const embeddedSessionRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});
+  const [connectedWabaId, setConnectedWabaId] = useState('');
+
   // WhatsApp OTP Registration State
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [countryCode, setCountryCode] = useState('+91');
@@ -85,6 +100,148 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
     }
     return () => clearInterval(timer);
   }, [resendCooldown]);
+
+  // Load Meta Embedded Signup Config, Facebook JS SDK, and WA_EMBEDDED_SIGNUP listener
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+
+    const handleMetaMessage = (event: MessageEvent) => {
+      if (
+        event.origin !== 'https://www.facebook.com' &&
+        event.origin !== 'https://web.facebook.com'
+      ) {
+        return;
+      }
+      try {
+        const parsed = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (parsed?.type === 'WA_EMBEDDED_SIGNUP' && parsed?.data) {
+          if (parsed.event === 'FINISH' || parsed.event === 'FINISH_ONLY_WABA') {
+            embeddedSessionRef.current = {
+              waba_id: parsed.data.waba_id || embeddedSessionRef.current.waba_id,
+              phone_number_id: parsed.data.phone_number_id || embeddedSessionRef.current.phone_number_id,
+            };
+          }
+        }
+      } catch {
+        // Ignore non-JSON postMessage events
+      }
+    };
+
+    window.addEventListener('message', handleMetaMessage);
+
+    api
+      .getMetaStatus()
+      .then((statusRes) => {
+        if (!active) return;
+        setMetaConfig(statusRes);
+        const appId = statusRes?.meta_app_id;
+        const graphVer = statusRes?.graph_version || 'v21.0';
+        if (!appId) return;
+
+        const initFb = () => {
+          if (window.FB) {
+            window.FB.init({
+              appId,
+              autoLogAppEvents: true,
+              xfbml: true,
+              version: graphVer,
+            });
+            if (active) setSdkReady(true);
+          }
+        };
+
+        if (window.FB) {
+          initFb();
+          return;
+        }
+
+        window.fbAsyncInit = initFb;
+        if (!document.getElementById('facebook-jssdk')) {
+          const js = document.createElement('script');
+          js.id = 'facebook-jssdk';
+          js.src = 'https://connect.facebook.net/en_US/sdk.js';
+          js.async = true;
+          js.defer = true;
+          document.body.appendChild(js);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      window.removeEventListener('message', handleMetaMessage);
+    };
+  }, [isOpen]);
+
+  const handleLaunchEmbeddedSignup = () => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    embeddedSessionRef.current = {};
+
+    const configId = metaConfig?.meta_embedded_config_id;
+    const appId = metaConfig?.meta_app_id;
+    if (!appId || !configId || !metaConfig?.embedded_signup_ready) {
+      setErrorMsg(
+        'Embedded Signup requires Meta App ID, Meta App Secret, and Embedded Signup Config ID in Admin Settings.'
+      );
+      return;
+    }
+
+    if (!window.FB || !sdkReady) {
+      setErrorMsg('Facebook SDK is still loading or blocked by browser privacy settings. Please allow connect.facebook.net and retry.');
+      return;
+    }
+
+    setLoading(true);
+    window.FB.login(
+      (response: any) => {
+        const code = response?.authResponse?.code;
+        if (!code) {
+          setLoading(false);
+          setErrorMsg('Meta signup popup was cancelled or authorization failed. Please try again.');
+          return;
+        }
+
+        const { waba_id, phone_number_id } = embeddedSessionRef.current;
+        api
+          .embeddedSignupWhatsApp({
+            code,
+            waba_id,
+            phone_number_id,
+            client_id: activeTenantId || undefined,
+          })
+          .then((res) => {
+            if (res?.success) {
+              setFullConnectedPhone(res.phone_number || '');
+              setBusinessName(res.business_name || businessName);
+              setConnectedWabaId(res.waba_id || waba_id || '');
+              setStep(3);
+              setSuccessMsg(res.message || 'WhatsApp Business connected via Embedded Signup!');
+              if (onSuccess) onSuccess();
+            } else {
+              setErrorMsg(res?.error || 'Failed to complete Embedded Signup onboarding.');
+            }
+          })
+          .catch((err: any) => {
+            setErrorMsg(err?.message || 'Failed to complete Meta Embedded Signup.');
+          })
+          .finally(() => {
+            setLoading(false);
+          });
+      },
+      {
+        config_id: configId,
+        response_type: 'code',
+        override_default_response_type: true,
+        extras: {
+          setup: {},
+          featureType: '',
+          sessionInfoVersion: 2,
+        },
+      }
+    );
+  };
 
   if (!isOpen) return null;
 
@@ -438,8 +595,104 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                 </div>
               </div>
 
-              {/* STEP 1: Phone Input & Meta Policy Guidance */}
+              {/* STEP 1: Choose Embedded Signup (Own WABA) or Manual OTP */}
               {step === 1 && (
+                <div className="space-y-4">
+                  {/* Method Toggle */}
+                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 text-xs font-bold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConnectMode('embedded');
+                        setErrorMsg('');
+                      }}
+                      className={`py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                        connectMode === 'embedded'
+                          ? 'bg-white text-[#075E54] shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      <span>1-Click Embedded Signup</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConnectMode('otp');
+                        setErrorMsg('');
+                      }}
+                      className={`py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                        connectMode === 'otp'
+                          ? 'bg-white text-[#075E54] shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <PhoneCall className="w-3.5 h-3.5" />
+                      <span>Manual OTP Setup</span>
+                    </button>
+                  </div>
+
+                  {connectMode === 'embedded' && (
+                    <div className="space-y-4">
+                      <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-2 text-xs text-emerald-950">
+                        <div className="flex items-center gap-2 font-extrabold text-sm text-[#075E54]">
+                          <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                          <span>Connect Your Own Business &amp; WhatsApp Number</span>
+                        </div>
+                        <p className="text-emerald-900 leading-relaxed">
+                          Recommended for all client businesses. Sign in via Meta&apos;s official popup to create or select
+                          your own WhatsApp Business Account (WABA), approve your own Shop/Brand Name, and activate your phone number automatically.
+                        </p>
+                        <ul className="space-y-1 text-[11px] text-emerald-800 pt-1">
+                          <li>• Dedicated isolated WABA per client (supports 1,000+ clients)</li>
+                          <li>• Fast display name approval matching your own business</li>
+                          <li>• Up to 250–6,000 dedicated templates &amp; automatic webhook sync</li>
+                        </ul>
+                      </div>
+
+                      {!metaConfig?.embedded_signup_ready && (
+                        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
+                          <p className="font-bold text-amber-950">One-Time Admin Setup Status:</p>
+                          <div className="grid grid-cols-3 gap-2 text-[11px] font-semibold">
+                            <span>App ID: {metaConfig?.meta_app_id_configured ? '✅ Ready' : '❌ Missing'}</span>
+                            <span>App Secret: {metaConfig?.meta_app_secret_configured ? '✅ Ready' : '❌ Missing'}</span>
+                            <span>Config ID: {metaConfig?.meta_embedded_config_configured ? '✅ Ready' : '❌ Missing'}</span>
+                          </div>
+                          <p className="text-[11px] text-amber-800">
+                            Superadmin can add missing Meta credentials in <strong>Settings</strong>. Meanwhile, you can use the <strong>Manual OTP Setup</strong> tab.
+                          </p>
+                        </div>
+                      )}
+
+                      {errorMsg && (
+                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center space-x-2">
+                          <AlertCircle className="w-4 h-4 shrink-0" />
+                          <span>{errorMsg}</span>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={handleLaunchEmbeddedSignup}
+                        disabled={loading}
+                        className="w-full py-3.5 rounded-2xl bg-[#1877F2] hover:bg-[#166FE5] text-white font-bold text-sm shadow-lg shadow-blue-600/20 transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+                      >
+                        {loading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Connecting your WABA with Meta...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Globe className="w-4 h-4" />
+                            <span>Continue with Meta / Facebook Signup</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {connectMode === 'otp' && (
                 <form onSubmit={handleRequestOtp} className="space-y-4">
                   {/* Meta Policy Warning Card */}
                   <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-900">
@@ -600,6 +853,8 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                     )}
                   </button>
                 </form>
+                  )}
+                </div>
               )}
 
               {/* STEP 2: Verify 6-Digit OTP */}
@@ -704,6 +959,12 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                       <span className="text-slate-500 font-medium">Business Name:</span>
                       <span className="font-bold text-slate-900">{businessName}</span>
                     </div>
+                    {connectedWabaId && (
+                      <div className="flex justify-between py-1 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Isolated WABA ID:</span>
+                        <span className="font-mono font-bold text-slate-800">{connectedWabaId}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between py-1">
                       <span className="text-slate-500 font-medium">Meta Quality Rating:</span>
                       <span className="inline-flex items-center text-emerald-600 font-bold">

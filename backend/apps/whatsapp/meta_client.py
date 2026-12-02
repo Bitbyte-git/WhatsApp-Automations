@@ -796,3 +796,99 @@ class MetaCloudAPIClient:
             return {'success': False, 'error': upload_data.get('error', {}).get('message', 'Failed to receive photo handle from Meta')}
         except requests.exceptions.RequestException as e:
             return {'success': False, 'error': str(e)}
+
+    @staticmethod
+    def exchange_oauth_code(code, app_id, app_secret, graph_version='v21.0'):
+        """
+        Exchanges a short-lived Meta Embedded Signup authorization code for a scoped access token.
+        Note: Meta Embedded Signup JS popup codes must omit redirect_uri.
+        """
+        if not code or not app_id or not app_secret:
+            return {'success': False, 'error': 'Missing OAuth code, Meta App ID, or Meta App Secret.'}
+
+        url = f"https://graph.facebook.com/{graph_version}/oauth/access_token"
+        try:
+            response = requests.get(
+                url,
+                params={
+                    'client_id': str(app_id).strip(),
+                    'client_secret': str(app_secret).strip(),
+                    'code': str(code).strip(),
+                },
+                timeout=20,
+            )
+            data = response.json()
+            if response.status_code == 200 and data.get('access_token'):
+                return {'success': True, 'access_token': data['access_token'], 'data': data}
+            err_msg = data.get('error', {}).get('message', 'Failed to exchange Embedded Signup code with Meta.')
+            return {'success': False, 'error': err_msg, 'data': data}
+        except requests.exceptions.RequestException as e:
+            return {'success': False, 'error': str(e)}
+
+    @staticmethod
+    def inspect_debug_token(input_token, app_id, app_secret, graph_version='v21.0'):
+        """
+        Queries /debug_token to extract target WABA IDs granted during Embedded Signup if omitted by postMessage.
+        """
+        if not input_token or not app_id or not app_secret:
+            return {'success': False, 'waba_ids': []}
+
+        url = f"https://graph.facebook.com/{graph_version}/debug_token"
+        try:
+            response = requests.get(
+                url,
+                params={
+                    'input_token': input_token,
+                    'access_token': f"{str(app_id).strip()}|{str(app_secret).strip()}",
+                },
+                timeout=15,
+            )
+            data = response.json().get('data', {})
+            waba_ids = []
+            for scope in data.get('granular_scopes', []):
+                if scope.get('scope') in ('whatsapp_business_management', 'whatsapp_business_messaging'):
+                    waba_ids.extend([str(tid) for tid in scope.get('target_ids', []) if tid])
+            return {'success': True, 'waba_ids': list(dict.fromkeys(waba_ids)), 'data': data}
+        except requests.exceptions.RequestException:
+            return {'success': False, 'waba_ids': []}
+
+    def subscribe_app_to_waba(self):
+        """
+        Subscribes BitByte's Meta App webhook to receive messages & statuses for this WABA.
+        """
+        if not self.waba_id or not self.access_token:
+            return {'success': False, 'error': 'Missing WABA ID or Access Token.'}
+
+        url = f"{self.base_url}/{self.waba_id}/subscribed_apps"
+        try:
+            response = requests.post(url, headers=self._get_headers(), timeout=15)
+            data = response.json()
+            if response.status_code in [200, 201] and data.get('success'):
+                return {'success': True, 'data': data}
+            err_msg = data.get('error', {}).get('message', 'Failed to subscribe app webhook to WABA.')
+            return {'success': False, 'error': err_msg, 'data': data}
+        except requests.exceptions.RequestException as e:
+            return {'success': False, 'error': str(e)}
+
+    def get_waba_phone_numbers(self):
+        """
+        Fetches phone numbers registered inside self.waba_id from Meta Graph API.
+        """
+        if not self.waba_id or not self.access_token:
+            return {'success': False, 'phone_numbers': [], 'error': 'Missing WABA ID or Access Token.'}
+
+        url = f"{self.base_url}/{self.waba_id}/phone_numbers"
+        try:
+            response = requests.get(
+                url,
+                params={'fields': 'id,display_phone_number,verified_name,quality_rating,code_verification_status,status,name_status'},
+                headers=self._get_headers(),
+                timeout=15,
+            )
+            data = response.json()
+            if response.status_code == 200 and isinstance(data.get('data'), list):
+                return {'success': True, 'phone_numbers': data['data']}
+            err_msg = data.get('error', {}).get('message', 'Failed to list phone numbers for WABA.')
+            return {'success': False, 'phone_numbers': [], 'error': err_msg}
+        except requests.exceptions.RequestException as e:
+            return {'success': False, 'phone_numbers': [], 'error': str(e)}

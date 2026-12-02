@@ -150,6 +150,8 @@ export const api = {
     api.post<any>('/whatsapp/accounts/request_otp/', data),
   verifyWhatsAppOtp: (data: { phone_number: string; code: string; pin?: string; business_name?: string; phone_number_id?: string }) =>
     api.post<any>('/whatsapp/accounts/verify_otp/', data),
+  embeddedSignupWhatsApp: (data: { code: string; waba_id?: string; phone_number_id?: string; business_name?: string; pin?: string; client_id?: string | number }) =>
+    api.post<any>('/whatsapp/accounts/embedded_signup/', data),
   getBusinessProfile: (accountId?: number | string) =>
     accountId
       ? api.get<any>(`/whatsapp/accounts/${accountId}/business_profile/`)

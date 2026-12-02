@@ -198,6 +198,7 @@ CORS_ALLOW_HEADERS = [
 # Meta WhatsApp Cloud API Settings
 META_APP_ID = os.environ.get('META_APP_ID', '')
 META_APP_SECRET = os.environ.get('META_APP_SECRET', '')
+META_EMBEDDED_CONFIG_ID = os.environ.get('META_EMBEDDED_CONFIG_ID', '')
 META_VERIFY_TOKEN = os.environ.get('META_VERIFY_TOKEN', 'bitbyte_whatsapp_webhook_token_secure')
 META_GRAPH_API_VERSION = os.environ.get('META_GRAPH_API_VERSION', 'v21.0')
 META_GRAPH_URL = f"https://graph.facebook.com/{META_GRAPH_API_VERSION}"
