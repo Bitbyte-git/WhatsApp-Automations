@@ -648,7 +648,27 @@ class CampaignViewSet(viewsets.ModelViewSet):
                         'error': 'Meta WhatsApp Cloud API credentials are not configured or inactive. Messages can strictly only be dispatched from your official verified WhatsApp Business number (+91 99444 95366).'
                     }
 
-                # Check for Meta Cloud API immediate webhook rejection (e.g. Error 131049 on cold marketing leads)
+                # Create CampaignRecipient immediately so fast Meta webhooks never miss the record
+                cr_obj = None
+                try:
+                    from apps.campaigns.models import CampaignRecipient
+                    contact, _ = Contact.objects.get_or_create(
+                        client=client,
+                        phone_number=cleaned_phone,
+                        defaults={'name': cleaned_phone, 'status': 'OPTED_IN'}
+                    )
+                    cr_obj = CampaignRecipient.objects.create(
+                        campaign=campaign,
+                        contact=contact,
+                        status='SENT' if (res and res.get('success')) else 'FAILED',
+                        wamid=res.get('wamid', '') if res else '',
+                        error_message=res.get('error') if (res and not res.get('success')) else '',
+                        processed_at=timezone.now()
+                    )
+                except Exception as cr_err:
+                    logger.warning(f"Failed to record CampaignRecipient: {cr_err}")
+
+                # Check for Meta Cloud API immediate webhook status (delivery / read / rejection)
                 if res and res.get('success'):
                     meta_wamid = res.get('wamid')
                     if meta_wamid and len(recipients_list) == 1:
@@ -671,32 +691,20 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                     else:
                                         res['error'] = f"Meta Error {err_code}: {err.get('message') or err.get('title') or 'Message delivery rejected by Meta'}"
                                     res['success'] = False
+                                    if cr_obj:
+                                        cr_obj.status = 'FAILED'
+                                        cr_obj.error_message = res['error']
+                                        cr_obj.save(update_fields=['status', 'error_message'])
                                     break
                                 elif wh_event.payload.get('status') in ['delivered', 'read']:
                                     res['delivered'] = True
+                                    if cr_obj:
+                                        cr_obj.status = 'READ' if wh_event.payload.get('status') == 'read' else 'DELIVERED'
+                                        cr_obj.processed_at = cr_obj.processed_at or timezone.now()
+                                        cr_obj.save(update_fields=['status', 'processed_at'])
                                     break
 
                 gateway_results.append({'phone': cleaned_phone, 'result': res})
-
-                # Create CampaignRecipient tracking record so webhooks update campaign status in real time
-                try:
-                    from apps.campaigns.models import CampaignRecipient
-                    cr_status = 'SENT' if (res and res.get('success')) else 'FAILED'
-                    contact, _ = Contact.objects.get_or_create(
-                        client=client,
-                        phone_number=cleaned_phone,
-                        defaults={'name': cleaned_phone, 'status': 'OPTED_IN'}
-                    )
-                    CampaignRecipient.objects.create(
-                        campaign=campaign,
-                        contact=contact,
-                        status=cr_status,
-                        wamid=res.get('wamid', '') if res else '',
-                        error_message=res.get('error') if (res and not res.get('success')) else '',
-                        processed_at=timezone.now()
-                    )
-                except Exception as cr_err:
-                    logger.warning(f"Failed to record CampaignRecipient: {cr_err}")
 
                 if res and res.get('success'):
                     sent_count += 1
@@ -717,10 +725,14 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 else:
                     failed_count += 1
 
+            delivered_count = campaign.recipients.filter(status__in=['DELIVERED', 'READ']).count()
+            read_count = campaign.recipients.filter(status='READ').count()
             campaign.sent_count = sent_count
+            campaign.delivered_count = delivered_count
+            campaign.read_count = read_count
             campaign.failed_count = failed_count
             campaign.status = 'COMPLETED' if failed_count == 0 else ('FAILED' if sent_count == 0 else 'COMPLETED')
-            campaign.save(update_fields=['sent_count', 'failed_count', 'status'])
+            campaign.save(update_fields=['sent_count', 'delivered_count', 'read_count', 'failed_count', 'status'])
 
             last_error = None
             if gateway_results:

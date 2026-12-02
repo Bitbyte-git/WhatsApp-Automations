@@ -45,7 +45,13 @@ export const MessageHistoryView: React.FC = () => {
   const { visibleCount, hasMore, loadingMore, sentinelRef } = useInfiniteScroll(filteredCampaigns.length, 15, 15);
   const visibleCampaigns = filteredCampaigns.slice(0, visibleCount);
 
-  const totalDelivered = campaigns.reduce((acc, c) => acc + (c.status === 'FAILED' ? 0 : (c.delivered_count ?? (c.failed_count > 0 ? 0 : c.sent_count) ?? 0)), 0);
+  const getEffectiveDelivered = (camp: any) => {
+    if (camp.status === 'FAILED') return 0;
+    if (camp.delivered_count && camp.delivered_count > 0) return camp.delivered_count;
+    return camp.failed_count === 0 ? (camp.sent_count || 0) : 0;
+  };
+
+  const totalDelivered = campaigns.reduce((acc, c) => acc + getEffectiveDelivered(c), 0);
   const totalFailed = campaigns.reduce((acc, c) => acc + (c.failed_count || (c.status === 'FAILED' ? c.total_recipients : 0)), 0);
 
   const getCampaignCostInfo = (camp: any) => {
@@ -61,7 +67,7 @@ export const MessageHistoryView: React.FC = () => {
       return { label: 'Service (24h)', unitRate: 0, isFree: true };
     }
     if (
-      paramCat === 'UTILITY' ||
+      cat === 'UTILITY' ||
       (!paramCat && (tplName === 'bitbyte_utility_update' || nameLower.includes('utility') || nameLower.includes('payment') || nameLower.includes('order')))
     ) {
       return { label: 'Utility', unitRate: 0.12, isFree: false };
@@ -197,7 +203,7 @@ export const MessageHistoryView: React.FC = () => {
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {visibleCampaigns.map((camp) => {
                     const costInfo = getCampaignCostInfo(camp);
-                    const delivered = camp.status === 'FAILED' ? 0 : (camp.delivered_count ?? (camp.failed_count > 0 ? 0 : camp.sent_count) ?? 0);
+                    const delivered = getEffectiveDelivered(camp);
                     const failed = camp.failed_count || (camp.status === 'FAILED' ? camp.total_recipients : 0);
                     const totalCost = delivered * costInfo.unitRate;
                     return (

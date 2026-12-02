@@ -199,13 +199,15 @@ class MetaWhatsAppWebhookView(views.APIView):
                         if cr:
                             camp = cr.campaign
                             if status_name in ['DELIVERED', 'READ']:
-                                if cr.status not in ['DELIVERED', 'READ']:
-                                    cr.status = 'DELIVERED'
-                                    cr.delivered_at = timezone.now()
-                                    cr.save(update_fields=['status', 'delivered_at'])
-                                    camp.delivered_count = (camp.delivered_count or 0) + 1
-                                    camp.status = 'COMPLETED'
-                                    camp.save(update_fields=['delivered_count', 'status'])
+                                target_status = 'READ' if status_name == 'READ' else 'DELIVERED'
+                                if cr.status != target_status and not (cr.status == 'READ' and target_status == 'DELIVERED'):
+                                    cr.status = target_status
+                                    cr.processed_at = timezone.now()
+                                    cr.save(update_fields=['status', 'processed_at'])
+                                camp.delivered_count = camp.recipients.filter(status__in=['DELIVERED', 'READ']).count()
+                                camp.read_count = camp.recipients.filter(status='READ').count()
+                                camp.status = 'COMPLETED'
+                                camp.save(update_fields=['delivered_count', 'read_count', 'status'])
                             elif status_name == 'FAILED':
                                 cr.status = 'FAILED'
                                 errors = st.get('errors', [{}])
