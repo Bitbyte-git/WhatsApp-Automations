@@ -127,7 +127,7 @@ export const OverviewView: React.FC<{ onNavigate: (tab: string) => void }> = ({ 
             </button>
           )}
           <button
-            onClick={() => onNavigate('inbox')}
+            onClick={() => onNavigate('team-inbox')}
             className="px-4 py-2.5 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-md shadow-emerald-950/10 transition-all flex items-center gap-2 cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
@@ -157,21 +157,21 @@ export const OverviewView: React.FC<{ onNavigate: (tab: string) => void }> = ({ 
           value={stats?.total_messages_sent ?? 0}
           icon={Send}
           subtext="View message history"
-          onClick={() => onNavigate('message-history')}
+          onClick={() => onNavigate('delivery-logs')}
         />
         <StatCard
           title="Delivered"
           value={stats?.total_messages_delivered ?? 0}
           icon={CheckCheck}
           subtext="Confirmed by Meta"
-          onClick={() => onNavigate('message-history')}
+          onClick={() => onNavigate('delivery-logs')}
         />
         <StatCard
           title="Failed"
           value={stats?.total_messages_failed ?? 0}
           icon={AlertCircle}
           subtext="Delivery errors"
-          onClick={() => onNavigate('message-history')}
+          onClick={() => onNavigate('delivery-logs')}
         />
         <StatCard
           title="Wallet Balance"
@@ -335,7 +335,7 @@ export const OverviewView: React.FC<{ onNavigate: (tab: string) => void }> = ({ 
           <div className="flex items-center justify-between pb-3 border-b border-gray-100">
             <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Recent WhatsApp Activity</h3>
             <button
-              onClick={() => onNavigate('inbox')}
+              onClick={() => onNavigate('team-inbox')}
               className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
             >
               Open Inbox

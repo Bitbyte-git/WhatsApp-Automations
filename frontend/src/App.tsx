@@ -49,7 +49,7 @@ const ADMIN_TABS = new Set([
   'overview',
   'clients',
   'whatsapp-accounts',
-  'inbox',
+  'team-inbox',
   'contacts',
   'templates',
   'campaigns',
@@ -57,7 +57,7 @@ const ADMIN_TABS = new Set([
   'utility',
   'authentication',
   'service',
-  'message-history',
+  'delivery-logs',
   'chatbot',
   'analytics',
   'billing',
@@ -76,8 +76,8 @@ const CLIENT_TABS = new Set([
   'authentication',
   'service',
   'chatbot',
-  'inbox',
-  'message-history',
+  'team-inbox',
+  'delivery-logs',
   'contacts',
   'templates',
   'billing',
@@ -99,6 +99,8 @@ const AdminDashboardApp: React.FC = () => {
 
   const currentTab = tab || 'overview';
   if (currentTab === 'dashboard') return <Navigate to="/admin/overview" replace />;
+  if (currentTab === 'message-history') return <Navigate to="/admin/delivery-logs" replace />;
+  if (currentTab === 'inbox') return <Navigate to="/admin/team-inbox" replace />;
   if (!ADMIN_TABS.has(currentTab)) return <Navigate to="/admin/overview" replace />;
 
   const setCurrentTab = (nextTab: string) => {
@@ -110,14 +112,14 @@ const AdminDashboardApp: React.FC = () => {
       {currentTab === 'overview' && <OverviewView onNavigate={setCurrentTab} />}
       {currentTab === 'clients' && <ClientsView />}
       {currentTab === 'whatsapp-accounts' && <WhatsAppAccountsView />}
-      {currentTab === 'inbox' && <InboxView />}
+      {currentTab === 'team-inbox' && <InboxView />}
       {currentTab === 'contacts' && <ContactsView />}
       {currentTab === 'templates' && <TemplatesView />}
       {(currentTab === 'campaigns' || currentTab === 'marketing') && <CampaignsView initialCategory="MARKETING" onNavigate={setCurrentTab} />}
       {currentTab === 'utility' && <CampaignsView initialCategory="UTILITY" onNavigate={setCurrentTab} />}
       {currentTab === 'authentication' && <AdminAuthenticationView />}
       {currentTab === 'service' && <CampaignsView initialCategory="SERVICE" onNavigate={setCurrentTab} />}
-      {currentTab === 'message-history' && <MessageHistoryView />}
+      {currentTab === 'delivery-logs' && <MessageHistoryView />}
       {currentTab === 'chatbot' && <ChatbotView />}
       {currentTab === 'analytics' && <AnalyticsView />}
       {currentTab === 'billing' && <WalletBillingView />}
@@ -142,6 +144,8 @@ const ClientDashboardApp: React.FC = () => {
 
   const currentTab = tab || 'overview';
   if (currentTab === 'dashboard') return <Navigate to="/client/overview" replace />;
+  if (currentTab === 'message-history') return <Navigate to="/client/delivery-logs" replace />;
+  if (currentTab === 'inbox') return <Navigate to="/client/team-inbox" replace />;
   if (!CLIENT_TABS.has(currentTab)) return <Navigate to="/client/overview" replace />;
 
   const setCurrentTab = (nextTab: string) => {
@@ -156,8 +160,8 @@ const ClientDashboardApp: React.FC = () => {
       {currentTab === 'authentication' && <ClientAuthenticationView />}
       {currentTab === 'service' && <CampaignsView initialCategory="SERVICE" onNavigate={setCurrentTab} />}
       {currentTab === 'chatbot' && <ChatbotView />}
-      {currentTab === 'inbox' && <InboxView />}
-      {currentTab === 'message-history' && <MessageHistoryView />}
+      {currentTab === 'team-inbox' && <InboxView />}
+      {currentTab === 'delivery-logs' && <MessageHistoryView />}
       {currentTab === 'contacts' && <ContactsView />}
       {currentTab === 'templates' && <TemplatesView />}
       {currentTab === 'billing' && <WalletBillingView />}

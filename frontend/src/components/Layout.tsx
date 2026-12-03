@@ -46,31 +46,37 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
   const [searchFocused, setSearchFocused] = useState(false);
   const [connectModalOpen, setConnectModalOpen] = useState(false);
 
-  const superadminNavItems = [
-    { id: 'clients', label: 'Clients', icon: Building2 },
-    { id: 'whatsapp-accounts', label: 'WhatsApp Gateways', icon: Smartphone },
-    { id: 'business-profile', label: 'Business Profile', icon: Building },
-    { id: 'templates', label: 'Meta Templates', icon: FileCode },
-    { id: 'webhooks', label: 'API & Webhooks', icon: Webhook },
-    { id: 'meta-balance', label: 'Meta Balance', icon: Wallet },
-    { id: 'settings', label: 'Settings', icon: Settings },
+  const adminNavItems = [
+    { id: 'delivery-logs', label: 'Delivery Logs', icon: History, adminOnly: false },
+    { id: 'team-inbox', label: 'Team Inbox', icon: MessageSquare, adminOnly: false },
+    { id: 'contacts', label: 'Contacts', icon: Users, adminOnly: false },
+    { id: 'clients', label: 'Clients', icon: Building2, adminOnly: true },
+    { id: 'meta-balance', label: 'Meta Balance', icon: Wallet, adminOnly: true },
+    { id: 'billing', label: 'Wallet & Plans', icon: Wallet, adminOnly: false },
+    { id: 'transactions', label: 'Transactions', icon: Receipt, adminOnly: false },
+    { id: 'whatsapp-accounts', label: 'WhatsApp Gateways', icon: Smartphone, adminOnly: true },
+    { id: 'webhooks', label: 'API & Webhooks', icon: Webhook, adminOnly: true },
+    { id: 'analytics', label: 'Reports & Analytics', icon: BarChart3, adminOnly: false },
+    { id: 'settings', label: 'Settings', icon: Settings, adminOnly: true },
   ];
 
   const searchablePages = [
     { id: 'overview', label: 'Overview Dashboard', hint: 'Stats & Summary' },
+    { id: 'business-profile', label: 'Business Profile', hint: 'WhatsApp Profile' },
+    { id: 'templates', label: 'Meta Templates', hint: 'Approved Templates' },
     { id: 'marketing', label: 'Marketing Broadcasts', hint: 'Promotional Campaigns' },
     { id: 'utility', label: 'Utility Notifications', hint: 'Order & Payment Alerts' },
     { id: 'authentication', label: 'Authentication / OTP', hint: 'Developer OTP Keys' },
     { id: 'service', label: 'Customer Service', hint: '24h Free Support' },
     { id: 'chatbot', label: 'AI Chatbot Builder', hint: 'Auto-Reply & Knowledge' },
-    { id: 'inbox', label: 'Live Chat / Team Inbox', hint: 'Customer Conversations' },
-    { id: 'message-history', label: 'Message History', hint: 'Delivery Logs' },
+    { id: 'delivery-logs', label: 'Delivery Logs', hint: 'Broadcast & Message Logs' },
+    { id: 'team-inbox', label: 'Team Inbox', hint: 'Customer Conversations' },
     { id: 'contacts', label: 'Contacts', hint: 'Audience & Opt-ins' },
     { id: 'transactions', label: 'Transactions', hint: 'Wallet & Billing Ledger' },
     { id: 'billing', label: 'Wallet & Plans', hint: 'Credits & Recharge' },
     { id: 'analytics', label: 'Reports & Analytics', hint: 'Charts & Delivery' },
     ...(user?.role === 'SUPERADMIN'
-      ? superadminNavItems.map((item) => ({ id: item.id, label: item.label, hint: 'Superadmin' }))
+      ? adminNavItems.filter((i) => i.adminOnly).map((item) => ({ id: item.id, label: item.label, hint: 'Admin' }))
       : []),
   ];
 
@@ -120,15 +126,21 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
     <div className="flex h-screen bg-[#F5F7F8] overflow-hidden">
       {/* Sidebar Desktop */}
       <aside className="hidden lg:flex flex-col w-64 bg-white border-r border-slate-200 shadow-xs z-30">
-        {/* Brand Header without SaaS badge */}
-        <div className="flex items-center px-6 h-20 border-b border-slate-200/80 bg-white">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#075E54] to-[#25D366] flex items-center justify-center text-white shadow-md">
-              <span className="font-extrabold text-lg tracking-wider">BB</span>
-            </div>
-            <div>
-              <span className="font-black text-lg text-slate-900 tracking-tight block">BitByte</span>
-              <p className="text-[11px] text-slate-500 font-medium">WhatsApp Cloud Platform</p>
+        {/* Brand Header */}
+        <div className="flex items-center px-5 h-20 border-b border-slate-200/80 bg-white">
+          <div className="flex items-center gap-3">
+            <img
+              src="/assets/BB-logo.png"
+              alt="Bit Byte Technologies"
+              className="h-11 w-auto object-contain shrink-0"
+            />
+            <div className="border-l border-slate-200 pl-3 flex flex-col justify-center">
+              <span className="font-extrabold text-[13px] text-slate-900 tracking-tight leading-none">
+                WhatsApp
+              </span>
+              <span className="text-[11px] font-bold text-[#075E54] tracking-wide uppercase mt-1 leading-none">
+                Automation
+              </span>
             </div>
           </div>
         </div>
@@ -149,6 +161,38 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
           >
             <LayoutDashboard className={`w-4.5 h-4.5 mr-3 transition-colors ${currentTab === 'overview' ? 'text-[#25D366]' : 'text-gray-400'}`} />
             <span>Overview</span>
+          </button>
+
+          {/* Business Profile */}
+          <button
+            onClick={() => {
+              setCurrentTab('business-profile');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+              currentTab === 'business-profile'
+                ? 'bg-[#075E54] text-white shadow-sm'
+                : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
+            }`}
+          >
+            <Building className={`w-4.5 h-4.5 mr-3 transition-colors ${currentTab === 'business-profile' ? 'text-[#25D366]' : 'text-gray-400'}`} />
+            <span>Business Profile</span>
+          </button>
+
+          {/* Meta Templates */}
+          <button
+            onClick={() => {
+              setCurrentTab('templates');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+              currentTab === 'templates'
+                ? 'bg-[#075E54] text-white shadow-sm'
+                : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
+            }`}
+          >
+            <FileCode className={`w-4.5 h-4.5 mr-3 transition-colors ${currentTab === 'templates' ? 'text-[#25D366]' : 'text-gray-400'}`} />
+            <span>Meta Templates</span>
           </button>
 
           {/* Services Dropdown */}
@@ -258,107 +302,11 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
             )}
           </div>
 
-          {/* Live Chat (Inbox) */}
-          <button
-            onClick={() => {
-              setCurrentTab('inbox');
-              setMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-              currentTab === 'inbox'
-                ? 'bg-[#075E54] text-white shadow-sm'
-                : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
-            }`}
-          >
-            <MessageSquare className={`w-4.5 h-4.5 mr-3 transition-colors ${currentTab === 'inbox' ? 'text-[#25D366]' : 'text-gray-400'}`} />
-            <span>Live Chat</span>
-          </button>
-
-          {/* Message History */}
-          <button
-            onClick={() => {
-              setCurrentTab('message-history');
-              setMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-              currentTab === 'message-history'
-                ? 'bg-[#075E54] text-white shadow-sm'
-                : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
-            }`}
-          >
-            <History className={`w-4.5 h-4.5 mr-3 transition-colors ${currentTab === 'message-history' ? 'text-[#25D366]' : 'text-gray-400'}`} />
-            <span>Message History</span>
-          </button>
-
-          {/* Contacts */}
-          <button
-            onClick={() => {
-              setCurrentTab('contacts');
-              setMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-              currentTab === 'contacts'
-                ? 'bg-[#075E54] text-white shadow-sm'
-                : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
-            }`}
-          >
-            <Users className={`w-4.5 h-4.5 mr-3 transition-colors ${currentTab === 'contacts' ? 'text-[#25D366]' : 'text-gray-400'}`} />
-            <span>Contacts</span>
-          </button>
-
-          {/* Transactions (with PDF Bill) */}
-          <button
-            onClick={() => {
-              setCurrentTab('transactions');
-              setMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-              currentTab === 'transactions'
-                ? 'bg-[#075E54] text-white shadow-sm'
-                : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
-            }`}
-          >
-            <Receipt className={`w-4.5 h-4.5 mr-3 transition-colors ${currentTab === 'transactions' ? 'text-[#25D366]' : 'text-gray-400'}`} />
-            <span>Transactions</span>
-          </button>
-
-          {/* Wallet & Plans */}
-          <button
-            onClick={() => {
-              setCurrentTab('billing');
-              setMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-              currentTab === 'billing'
-                ? 'bg-[#075E54] text-white shadow-sm'
-                : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
-            }`}
-          >
-            <Wallet className={`w-4.5 h-4.5 mr-3 transition-colors ${currentTab === 'billing' ? 'text-[#25D366]' : 'text-gray-400'}`} />
-            <span>Wallet & Plans</span>
-          </button>
-
-          {/* Reports & Analytics */}
-          <button
-            onClick={() => {
-              setCurrentTab('analytics');
-              setMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-              currentTab === 'analytics'
-                ? 'bg-[#075E54] text-white shadow-sm'
-                : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
-            }`}
-          >
-            <BarChart3 className={`w-4.5 h-4.5 mr-3 transition-colors ${currentTab === 'analytics' ? 'text-[#25D366]' : 'text-gray-400'}`} />
-            <span>Reports & Analytics</span>
-          </button>
-
-          {/* Superadmin Menu Section */}
-          {user?.role === 'SUPERADMIN' && (
-            <div className="pt-3 border-t border-slate-100 space-y-1">
-              <p className="px-3 text-[10px] uppercase font-bold text-slate-400 tracking-wider">Superadmin</p>
-              {superadminNavItems.map((item) => {
+          {/* Unified Navigation List (No Separate Superadmin Section) */}
+          <div className="pt-2 border-t border-slate-100 space-y-1">
+            {adminNavItems
+              .filter((item) => !item.adminOnly || user?.role === 'SUPERADMIN')
+              .map((item) => {
                 const Icon = item.icon;
                 const isActive = currentTab === item.id;
                 return (
@@ -368,19 +316,18 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
                       setCurrentTab(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`w-full flex items-center px-3.5 py-2 rounded-xl text-xs font-medium transition-all ${
+                    className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
                       isActive
                         ? 'bg-[#075E54] text-white shadow-sm'
                         : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 mr-2.5 transition-colors ${isActive ? 'text-[#25D366]' : 'text-gray-400'}`} />
+                    <Icon className={`w-4.5 h-4.5 mr-3 transition-colors ${isActive ? 'text-[#25D366]' : 'text-gray-400'}`} />
                     <span>{item.label}</span>
                   </button>
                 );
               })}
-            </div>
-          )}
+          </div>
         </div>
 
         {/* User Info / Tenant Info */}
@@ -388,11 +335,15 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3 overflow-hidden">
               <div className="w-8 h-8 rounded-full bg-[#075E54] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                {user?.full_name?.charAt(0) || user?.email?.charAt(0) || 'U'}
+                {user?.role === 'SUPERADMIN' ? 'BB' : (user?.full_name?.charAt(0) || user?.email?.charAt(0) || 'U')}
               </div>
               <div className="truncate">
-                <p className="text-xs font-semibold text-gray-900 truncate">{user?.full_name}</p>
-                <p className="text-[11px] text-gray-500 truncate">{user?.email}</p>
+                <p className="text-xs font-bold text-gray-900 truncate">
+                  {user?.role === 'SUPERADMIN' ? 'Bit Byte' : user?.full_name}
+                </p>
+                <p className="text-[11px] text-emerald-700 font-medium truncate">
+                  {user?.role === 'SUPERADMIN' ? 'Master Admin' : user?.email}
+                </p>
               </div>
             </div>
             <button
@@ -641,18 +592,18 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
                   <span>Chatbot</span>
                 </button>
                 <button
-                  onClick={() => { setCurrentTab('inbox'); setMobileMenuOpen(false); }}
-                  className={`w-full flex items-center px-3 py-2 rounded-xl text-sm font-semibold ${currentTab === 'inbox' ? 'bg-[#075E54] text-white' : 'text-slate-700'}`}
-                >
-                  <MessageSquare className="w-4 h-4 mr-3" />
-                  <span>Live Chat</span>
-                </button>
-                <button
-                  onClick={() => { setCurrentTab('message-history'); setMobileMenuOpen(false); }}
-                  className={`w-full flex items-center px-3 py-2 rounded-xl text-sm font-semibold ${currentTab === 'message-history' ? 'bg-[#075E54] text-white' : 'text-slate-700'}`}
+                  onClick={() => { setCurrentTab('delivery-logs'); setMobileMenuOpen(false); }}
+                  className={`w-full flex items-center px-3 py-2 rounded-xl text-sm font-semibold ${currentTab === 'delivery-logs' ? 'bg-[#075E54] text-white' : 'text-slate-700'}`}
                 >
                   <History className="w-4 h-4 mr-3" />
-                  <span>Message History</span>
+                  <span>Delivery Logs</span>
+                </button>
+                <button
+                  onClick={() => { setCurrentTab('team-inbox'); setMobileMenuOpen(false); }}
+                  className={`w-full flex items-center px-3 py-2 rounded-xl text-sm font-semibold ${currentTab === 'team-inbox' ? 'bg-[#075E54] text-white' : 'text-slate-700'}`}
+                >
+                  <MessageSquare className="w-4 h-4 mr-3" />
+                  <span>Team Inbox</span>
                 </button>
                 <button
                   onClick={() => { setCurrentTab('contacts'); setMobileMenuOpen(false); }}

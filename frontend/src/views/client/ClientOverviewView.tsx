@@ -94,7 +94,7 @@ export const ClientOverviewView: React.FC<ClientOverviewViewProps> = ({ onNaviga
             <span>New Broadcast</span>
           </button>
           <button
-            onClick={() => onNavigate('inbox')}
+            onClick={() => onNavigate('team-inbox')}
             className="inline-flex items-center space-x-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-all"
           >
             <MessageSquare className="w-4 h-4" />

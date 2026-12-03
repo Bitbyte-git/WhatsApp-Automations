@@ -56,21 +56,7 @@ export const LoginView: React.FC = () => {
       <div className="absolute -bottom-20 -right-20 w-96 h-96 bg-[#19A974]/10 rounded-full blur-3xl -z-10 pointer-events-none" />
 
       {/* Top Header Navigation */}
-      <header className="w-full max-w-6xl mx-auto px-6 py-6 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-3 group">
-          <div className="w-10 h-10 rounded-xl bg-white shadow-sm border border-[#DCE9E2] flex items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
-            <img src="/assets/Logo-Icon.png" alt="BitByte Logo" className="w-full h-full object-contain" />
-          </div>
-          <div>
-            <span className="font-extrabold text-base text-slate-900 tracking-tight block leading-tight">
-              BitByte Technologies
-            </span>
-            <span className="text-[9px] font-bold tracking-widest text-[#007A4D] uppercase block">
-              Communicate • Automate • Grow
-            </span>
-          </div>
-        </Link>
-
+      <header className="w-full max-w-6xl mx-auto px-6 py-6 flex items-center justify-end">
         <Link
           to="/"
           className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-[#007A4D] px-3.5 py-2 rounded-full bg-white border border-[#DCE9E2] shadow-xs hover:border-[#19A974] transition-all"
@@ -85,9 +71,11 @@ export const LoginView: React.FC = () => {
         <div className="bg-white rounded-3xl border border-[#DCE9E2] p-8 sm:p-10 shadow-xl shadow-slate-900/5 relative">
           {/* Header Title */}
           <div className="text-center mb-8">
-            <div className="w-12 h-12 mx-auto mb-4 rounded-2xl bg-[#E8F7F0] flex items-center justify-center text-[#007A4D]">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+            <img
+              src="/assets/BB-logo.png"
+              alt="Bit Byte Technologies"
+              className="h-16 w-auto mx-auto mb-4 object-contain"
+            />
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
               Sign In
             </h1>

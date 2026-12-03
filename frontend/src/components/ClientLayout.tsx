@@ -90,47 +90,62 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
     { id: 'chatbot', label: 'Chatbot', icon: Bot, badge: 'AI' },
   ];
 
-  const otherNavItems = [
+  const topNavItems = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'inbox', label: 'Live Chat', icon: MessageSquare },
-    { id: 'message-history', label: 'Message History', icon: History },
-    { id: 'contacts', label: 'Contacts', icon: Users },
-    { id: 'templates', label: 'Meta Templates', icon: FileCode },
     { id: 'business-profile', label: 'Business Profile', icon: Building2 },
+    { id: 'templates', label: 'Meta Templates', icon: FileCode },
+  ];
+
+  const bottomNavItems = [
+    { id: 'delivery-logs', label: 'Delivery Logs', icon: History },
+    { id: 'team-inbox', label: 'Team Inbox', icon: MessageSquare },
+    { id: 'contacts', label: 'Contacts', icon: Users },
     { id: 'billing', label: 'Wallet & Plans', icon: Wallet },
     { id: 'transactions', label: 'Transactions', icon: Receipt },
     { id: 'analytics', label: 'Reports & Analytics', icon: BarChart3 },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
+  const allNavItems = [...topNavItems, ...bottomNavItems];
+
   const isServiceActive = ['marketing', 'campaigns', 'utility', 'authentication', 'service', 'chatbot'].includes(currentTab);
 
   const getPageTitle = (tab: string) => {
     if (tab === 'marketing' || tab === 'campaigns') return 'Marketing Broadcast Studio';
     if (tab === 'utility') return 'Utility Notifications';
+    if (tab === 'authentication') return 'Authentication / OTP';
     if (tab === 'service') return 'Customer Service';
     if (tab === 'chatbot') return 'AI Autonomous Chatbot';
-    const found = otherNavItems.find((n) => n.id === tab);
+    const found = allNavItems.find((n) => n.id === tab);
     return found ? found.label : 'Client Portal';
   };
 
   const renderNavButtons = () => (
     <>
-      {/* Overview */}
-      <button
-        onClick={() => {
-          setCurrentTab('overview');
-          setMobileMenuOpen(false);
-        }}
-        className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-          currentTab === 'overview'
-            ? 'bg-[#075E54] text-white shadow-sm'
-            : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
-        }`}
-      >
-        <LayoutDashboard className={`w-4 h-4 mr-3 transition-colors ${currentTab === 'overview' ? 'text-[#25D366]' : 'text-gray-400'}`} />
-        <span>Overview</span>
-      </button>
+      {/* Top Items: Overview, Business Profile, Meta Templates */}
+      <div className="space-y-1">
+        {topNavItems.map((item) => {
+          const Icon = item.icon;
+          const active = currentTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => {
+                setCurrentTab(item.id);
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                active
+                  ? 'bg-[#075E54] text-white shadow-sm'
+                  : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
+              }`}
+            >
+              <Icon className={`w-4 h-4 mr-3 transition-colors ${active ? 'text-[#25D366]' : 'text-gray-400'}`} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Services Dropdown/Group */}
       <div className="pt-2">
@@ -190,31 +205,29 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
         )}
       </div>
 
-      {/* Other Nav Items */}
+      {/* Bottom Nav Items: Delivery Logs, Team Inbox, Contacts, Wallet & Plans, Transactions, Reports & Analytics, Settings */}
       <div className="pt-2 border-t border-slate-100 space-y-1">
-        {otherNavItems
-          .filter((i) => i.id !== 'overview')
-          .map((item) => {
-            const Icon = item.icon;
-            const active = currentTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setCurrentTab(item.id);
-                  setMobileMenuOpen(false);
-                }}
-                className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                  active
-                    ? 'bg-[#075E54] text-white shadow-sm'
-                    : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
-                }`}
-              >
-                <Icon className={`w-4 h-4 mr-3 transition-colors ${active ? 'text-[#25D366]' : 'text-gray-400'}`} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        {bottomNavItems.map((item) => {
+          const Icon = item.icon;
+          const active = currentTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => {
+                setCurrentTab(item.id);
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                active
+                  ? 'bg-[#075E54] text-white shadow-sm'
+                  : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
+              }`}
+            >
+              <Icon className={`w-4 h-4 mr-3 transition-colors ${active ? 'text-[#25D366]' : 'text-gray-400'}`} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </div>
     </>
   );
@@ -224,16 +237,20 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
       {/* Client Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col w-64 bg-white border-r border-slate-200 shadow-xs z-30">
         {/* Brand Header */}
-        <div className="flex items-center px-6 h-20 border-b border-slate-200/80 bg-white">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#075E54] to-[#25D366] flex items-center justify-center text-white shadow-md">
-              <span className="font-extrabold text-lg tracking-wider">BB</span>
-            </div>
-            <div>
-              <span className="font-black text-lg text-slate-900 tracking-tight block truncate max-w-[140px]">
-                {clientName}
+        <div className="flex items-center px-5 h-20 border-b border-slate-200/80 bg-white">
+          <div className="flex items-center gap-3">
+            <img
+              src="/assets/BB-logo.png"
+              alt="Bit Byte Technologies"
+              className="h-11 w-auto object-contain shrink-0"
+            />
+            <div className="border-l border-slate-200 pl-3 flex flex-col justify-center">
+              <span className="font-extrabold text-[13px] text-slate-900 tracking-tight leading-none">
+                WhatsApp
               </span>
-              <p className="text-[11px] text-emerald-700 font-semibold">Client WhatsApp Portal</p>
+              <span className="text-[11px] font-bold text-[#075E54] tracking-wide uppercase mt-1 leading-none">
+                Automation
+              </span>
             </div>
           </div>
         </div>

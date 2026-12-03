@@ -1436,7 +1436,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             {onNavigate && campaigns.length > 5 && (
               <button
                 type="button"
-                onClick={() => onNavigate('message-history')}
+                onClick={() => onNavigate('delivery-logs')}
                 className="text-xs font-bold text-[#075E54] hover:underline"
               >
                 View All History →
