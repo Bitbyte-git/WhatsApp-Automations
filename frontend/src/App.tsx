@@ -3,30 +3,37 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { Layout } from './components/Layout';
 import { ClientLayout } from './components/ClientLayout';
-import { LandingView } from './views/LandingView';
-import { LoginView } from './views/LoginView';
-import { RegisterView } from './views/RegisterView';
-import { OverviewView } from './views/OverviewView';
-import { ClientOverviewView } from './views/ClientOverviewView';
-import { ClientsView } from './views/ClientsView';
-import { WhatsAppAccountsView } from './views/WhatsAppAccountsView';
-import { InboxView } from './views/InboxView';
-import { ContactsView } from './views/ContactsView';
-import { TemplatesView } from './views/TemplatesView';
-import { CampaignsView } from './views/CampaignsView';
-import { MessageHistoryView } from './views/MessageHistoryView';
-import { ChatbotView } from './views/ChatbotView';
-import { AnalyticsView } from './views/AnalyticsView';
-import { WalletBillingView } from './views/WalletBillingView';
-import { MetaBalanceView } from './views/MetaBalanceView';
-import { TransactionsView } from './views/TransactionsView';
-import { ApiWebhooksView } from './views/ApiWebhooksView';
-import { SettingsView } from './views/SettingsView';
-import { AdminBusinessProfileView } from './views/AdminBusinessProfileView';
-import { ClientBusinessProfileView } from './views/ClientBusinessProfileView';
-import { AdminAuthenticationView } from './views/AdminAuthenticationView';
-import { ClientAuthenticationView } from './views/ClientAuthenticationView';
-import { LegalView } from './views/LegalView';
+// Public Views
+import { LandingView } from './views/public/LandingView';
+import { LoginView } from './views/public/LoginView';
+import { RegisterView } from './views/public/RegisterView';
+import { LegalView } from './views/public/LegalView';
+
+// Superadmin-Only Views
+import { OverviewView } from './views/admin/AdminOverviewView';
+import { ClientsView } from './views/admin/ClientsView';
+import { WhatsAppAccountsView } from './views/admin/WhatsAppAccountsView';
+import { ApiWebhooksView } from './views/admin/ApiWebhooksView';
+import { MetaBalanceView } from './views/admin/MetaBalanceView';
+import { AdminAuthenticationView } from './views/admin/AdminAuthenticationView';
+import { AdminBusinessProfileView } from './views/admin/AdminBusinessProfileView';
+
+// Client-Only Views
+import { ClientOverviewView } from './views/client/ClientOverviewView';
+import { ClientAuthenticationView } from './views/client/ClientAuthenticationView';
+import { ClientBusinessProfileView } from './views/client/ClientBusinessProfileView';
+
+// Shared Portal Views (Admin & Client)
+import { InboxView } from './views/shared/InboxView';
+import { ContactsView } from './views/shared/ContactsView';
+import { TemplatesView } from './views/shared/TemplatesView';
+import { CampaignsView } from './views/shared/CampaignsView';
+import { MessageHistoryView } from './views/shared/MessageHistoryView';
+import { ChatbotView } from './views/shared/ChatbotView';
+import { AnalyticsView } from './views/shared/AnalyticsView';
+import { WalletBillingView } from './views/shared/WalletBillingView';
+import { TransactionsView } from './views/shared/TransactionsView';
+import { SettingsView } from './views/shared/SettingsView';
 
 const LoadingScreen: React.FC = () => (
   <div className="min-h-screen bg-[#F5F7F8] flex flex-col items-center justify-center">

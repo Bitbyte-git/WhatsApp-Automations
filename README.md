@@ -1,94 +1,72 @@
-# BitByte Technologies — WhatsApp Business SaaS Platform
+# Bit Byte Technologies — WhatsApp Cloud API SaaS Platform
 
-A multi-tenant WhatsApp Business SaaS Dashboard built for **BitByte Technologies**. The platform allows multiple businesses to connect their own WhatsApp Business Accounts (WABA) and phone numbers using the official **Meta WhatsApp Cloud API**.
-
-Designed with a WhatsApp brand-inspired color scheme (#25D366, #075E54, #DCF8C6), clean cards, subtle shadows, and strict real-data integration.
+Multi-tenant WhatsApp Business SaaS platform powered by **Meta WhatsApp Cloud API v21.0**, **Django REST Framework**, **Neon PostgreSQL**, and **React + TypeScript + Vite**.
 
 ---
 
-## 1. Technology Stack
+## Architecture & Directory Structure
 
-- **Frontend**: React 18, TypeScript, Tailwind CSS, Lucide Icons, Vite
-- **Backend**: Python 3.12, Django 6, Django REST Framework, SimpleJWT, CORS Headers
-- **Database**: Neon PostgreSQL / PostgreSQL configured via `DATABASE_URL` environment variable, Django ORM, and database migrations
-
----
-
-## 2. Platform Architecture & Features
-
-### Main Dashboard Modules
-1. **Overview Dashboard**: Real-time summary cards (Clients, Connected Accounts, Messages Sent, Delivered, Failed, Wallet Balance), message volume timeline, official Meta category breakdown (Marketing, Utility, Authentication, Service), and recent activity streams.
-2. **Client Management (Multi-Tenant)**: Separate tenant identity, Add/Edit/View Client, Activate / Deactivate status toggle, search & filter. Full tenant isolation.
-3. **WhatsApp Account Management**: Connected WABA details, Phone Number ID, Quality Rating, Connection Status, Meta Embedded Signup readiness, and live Meta status synchronization. Clearly displays *"WhatsApp integration is not configured"* when Meta credentials are not set.
-4. **Team Inbox**: WhatsApp-style interface with conversation search, unread count badges, incoming/outgoing chat bubbles, delivery checkmarks (single sent tick, double delivered ticks, double blue read ticks), and real-time outbound messaging via Meta Cloud API.
-5. **Contact Management**: Customer phone numbers, opt-in statuses, segmentation tags, notes, and batch import (JSON/CSV).
-6. **Template Management**: Template builder (name, category, language, header, body with `{{1}}` variables, footer, buttons), live mobile preview mockup, and direct template synchronization from Meta Graph API.
-7. **Broadcast Campaigns**: Select WhatsApp account, approved template, target audience, schedule, and launch broadcasts via official Meta Cloud API with wallet balance deduction.
-8. **AI Chatbot**: Autonomous customer care powered by OpenRouter / OpenAI, tenant knowledge base document management, system prompt configuration, and human agent handover keywords. Includes an interactive Chatbot Sandbox Simulator.
-9. **Analytics & Reports**: Real database metrics filtered by Today, Last 7 Days, Last 30 Days with daily traffic charts and Meta category breakdowns.
-10. **Wallet & Billing**: Prepaid messaging credit wallet per client, recharge modal (UPI, NetBanking, Card), low balance alert threshold, granular cost audit (Meta pass-through, platform fee, tax), and invoices.
-11. **Transactions**: Immutable ledger of all deposits and message deductions with search and category filters.
-12. **API & Webhooks**: Meta Webhook endpoint (`/api/webhooks/whatsapp/`), verification challenge (`hub.challenge`), HMAC-SHA256 signature verification (`X-Hub-Signature-256`), deduplication protection, and raw event log inspector.
-13. **Settings**: BitByte Technologies company identity, Meta Developer App ID, App Secret, System User Token, and user security.
-
----
-
-## 3. Environment Variables Configuration
-
-### Frontend (`frontend/.env`)
-```bash
-VITE_API_BASE_URL=/api
-```
-
-### Backend (`backend/.env`)
-```bash
-# Neon PostgreSQL Database Connection
-DATABASE_URL=postgresql://username:password@ep-bitbyte-xxxx.ap-southeast-1.neon.tech/bitbyte_whatsapp?sslmode=require
-
-# Django Security
-DJANGO_SECRET_KEY=your-production-django-secret-key-here
-DEBUG=True
-ALLOWED_HOSTS=*
-
-# Official Meta WhatsApp Cloud API Credentials
-META_APP_ID=
-META_APP_SECRET=
-META_VERIFY_TOKEN=bitbyte_whatsapp_webhook_token_secure
-META_GRAPH_API_VERSION=v21.0
-META_SYSTEM_USER_TOKEN=
-
-# OpenRouter / AI Chatbot
-OPENROUTER_API_KEY=
-OPENROUTER_MODEL=openai/gpt-oss-20b
-
-# CORS
-CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173,http://127.0.0.1:8000
+```text
+WhatsApp/
+├── backend/                     # Django 6 + DRF REST API
+│   ├── apps/                    # Modular domain apps
+│   │   ├── analytics/           # Usage & delivery reports
+│   │   ├── authentication/      # JWT auth, user roles (SUPERADMIN / CLIENT)
+│   │   ├── billing/             # Dual-cost wallet, rates, GST, usage ledger
+│   │   ├── campaigns/           # Broadcasts & recipient delivery logs
+│   │   ├── chatbot/             # AI auto-reply & knowledge base
+│   │   ├── clients/             # Multi-tenant client onboarding & rates
+│   │   ├── core/                # Shared permissions, middleware, encryption
+│   │   ├── inbox/               # Live team chat & 24h session replies
+│   │   ├── media_library/       # Media uploads & Meta media proxy
+│   │   ├── settings_manager/    # Platform secrets & default pricing
+│   │   ├── templates_manager/   # Meta templates & OTP API
+│   │   ├── webhooks/            # Meta webhook verification & HMAC-SHA256 ingestion
+│   │   └── whatsapp/            # WABA / Phone Number management & Embedded Signup
+│   ├── bitbyte_whatsapp/        # Django settings, root URLs, WSGI
+│   ├── build.sh                 # Render production build script
+│   ├── Procfile                 # Gunicorn entrypoint
+│   └── requirements.txt
+│
+└── frontend/                    # React 18 + TypeScript + Tailwind CSS + Vite
+    ├── public/assets/           # Active static images (Logo-Icon.png, Hero-Bg.png)
+    └── src/
+        ├── components/          # Reusable UI primitives & role layouts
+        ├── context/             # AuthContext & tenant state
+        ├── services/            # Centralized API client (api.ts)
+        ├── types/               # Shared TypeScript interfaces
+        └── views/
+            ├── admin/           # Superadmin-only screens
+            ├── client/          # Client-only screens
+            ├── shared/          # Shared dashboard modules (Inbox, Contacts, Billing, etc.)
+            └── public/          # Landing, Login, Register, Legal compliance pages
 ```
 
 ---
 
-## 4. Getting Started & Running Locally
+## Local Development Setup
 
-### Step 1: Database & Migrations
+### 1. Backend (Django API)
 ```bash
 cd backend
-python manage.py makemigrations
+cp .env.example .env             # Configure DATABASE_URL, DJANGO_SECRET_KEY, META_* keys
+pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed_platform
-```
-
-### Step 2: Run Backend Server
-```bash
 python manage.py runserver 0.0.0.0:8000
 ```
 
-### Step 3: Run Frontend Development Server
+### 2. Frontend (Vite Dev Server)
 ```bash
 cd frontend
+cp .env.example .env             # VITE_API_BASE_URL=/api
+npm install
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-### Default Superadmin Credentials
-- **Email**: `admin@bitbytetech.org`
-- **Password**: `ChangeMe@123`
+---
+
+## Production Deployment (Render)
+
+1. Push changes to `main`.
+2. Render executes `backend/build.sh` (installs Python deps, builds `frontend/dist`, runs `collectstatic`, `migrate`, and `seed_platform`).
+3. Render starts the server via `backend/Procfile` (`gunicorn bitbyte_whatsapp.wsgi:application`).

@@ -244,6 +244,8 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 db_models.Q(contact__name__icontains=search)
             )
 
+        from apps.billing.services import get_client_effective_rates
+        effective_rates = get_client_effective_rates(campaign.client)
         serializer = CampaignRecipientSerializer(qs, many=True)
         return Response({
             'campaign_id': campaign.id,
@@ -255,6 +257,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
             'failed_count': campaign.failed_count,
             'template_name': campaign.template.name if campaign.template else '',
             'template_category': campaign.template.category if campaign.template else 'MARKETING',
+            'effective_rates': {k: str(v) for k, v in effective_rates.items()},
             'created_at': campaign.created_at,
             'total_count': qs.count(),
             'recipients': serializer.data
