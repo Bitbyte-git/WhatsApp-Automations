@@ -53,7 +53,7 @@ class Command(BaseCommand):
         )
         Wallet.objects.get_or_create(
             client=review_client,
-            defaults={'balance': 500.00, 'currency': 'INR'},
+            defaults={'balance': 0.00, 'currency': 'INR'},
         )
         reviewer_user, _ = User.objects.get_or_create(
             email=reviewer_email,

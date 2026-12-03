@@ -386,8 +386,9 @@ export const ClientsView: React.FC = () => {
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editingClient ? `Edit Client: ${editingClient.name}` : 'Create & Register New Client'}
+        maxWidth="max-w-2xl"
       >
-        <form onSubmit={handleSave} className="space-y-4 text-xs">
+        <form onSubmit={handleSave} className="space-y-3 text-xs">
           {formError && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-100 text-rose-700 font-medium">
               {formError}
@@ -513,26 +514,28 @@ export const ClientsView: React.FC = () => {
             </div>
           )}
 
-          <div>
-            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Office Address (Optional)</label>
-            <textarea
-              rows={2}
-              placeholder="Headquarters address..."
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
-            />
-          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Office Address (Optional)</label>
+              <input
+                type="text"
+                placeholder="City / office address..."
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+              />
+            </div>
 
-          <div>
-            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Website URL (Optional)</label>
-            <input
-              type="url"
-              placeholder="https://company.com"
-              value={website}
-              onChange={(e) => setWebsite(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
-            />
+            <div>
+              <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">Website URL (Optional)</label>
+              <input
+                type="url"
+                placeholder="https://company.com"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+              />
+            </div>
           </div>
 
           {/* Per-Client Message Selling Rates (Dropdown Selection) */}
