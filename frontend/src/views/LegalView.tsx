@@ -198,8 +198,8 @@ export const LegalView: React.FC<LegalViewProps> = ({ section }) => {
                 <ol className="list-decimal pl-5 space-y-1.5">
                   <li>
                     Email{' '}
-                    <a href="mailto:bitbyte.senthil@gmail.com" className="text-[#075E54] font-bold underline">
-                      bitbyte.senthil@gmail.com
+                    <a href="mailto:senthil.bitbyte@gmail.com" className="text-[#075E54] font-bold underline">
+                      senthil.bitbyte@gmail.com
                     </a>{' '}
                     with the subject <strong>&ldquo;Data Deletion Request&rdquo;</strong>.
                   </li>
@@ -215,7 +215,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ section }) => {
             <p>1550-1/4 Raja Complex, Omalur Main Road, Jagir Ammapalayam, Salem, Tamil Nadu 636002, India</p>
             <div className="flex flex-wrap gap-4 pt-1">
               <span className="inline-flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-emerald-700" /> bitbyte.senthil@gmail.com
+                <Mail className="w-3.5 h-3.5 text-emerald-700" /> senthil.bitbyte@gmail.com
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Phone className="w-3.5 h-3.5 text-emerald-700" /> +91 99437 43136

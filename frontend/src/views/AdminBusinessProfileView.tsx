@@ -56,7 +56,7 @@ Scalable technology engineered to grow your business.`;
   const [description, setDescription] = useState(REAL_DEFAULT_DESC);
   const [vertical, setVertical] = useState('PROF_SERVICES');
   const [address, setAddress] = useState('Coimbatore, Tamil Nadu, India');
-  const [email, setEmail] = useState('bitbyte.senthil@gmail.com');
+  const [email, setEmail] = useState('senthil.bitbyte@gmail.com');
   const [website1, setWebsite1] = useState('https://www.bitbytetecn.org');
   const [website2, setWebsite2] = useState('');
   const [customCategory, setCustomCategory] = useState('');
