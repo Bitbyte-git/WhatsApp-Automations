@@ -62,8 +62,8 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
   const { user, activeTenantId } = useAuth();
   const [activeTab, setActiveTab] = useState<'otp' | 'contacts'>('otp');
 
-  // Connection Method inside Tab 1: 'embedded' (Client's Own WABA) | 'otp' (Manual OTP)
-  const [connectMode, setConnectMode] = useState<'embedded' | 'otp'>('embedded');
+  // Connection Method inside Tab 1: 'otp' (Default Simple Client OTP) | 'embedded' (Advanced Existing Meta WABA)
+  const [connectMode, setConnectMode] = useState<'embedded' | 'otp'>('otp');
   const [metaConfig, setMetaConfig] = useState<any>(null);
   const [sdkReady, setSdkReady] = useState(false);
   const embeddedSessionRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});
@@ -597,59 +597,41 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
               </div>
               )}
 
-              {/* STEP 1: Choose Embedded Signup (Own WABA) or Manual OTP */}
+              {/* STEP 1: Simple Phone + OTP Onboarding (Primary) & Optional Meta Embedded Signup */}
               {step === 1 && (
                 <div className="space-y-4">
-                  {/* Method Toggle */}
-                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 text-xs font-bold">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConnectMode('embedded');
-                        setErrorMsg('');
-                      }}
-                      className={`py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                        connectMode === 'embedded'
-                          ? 'bg-white text-[#075E54] shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Globe className="w-3.5 h-3.5" />
-                      <span>1-Click Embedded Signup</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConnectMode('otp');
-                        setErrorMsg('');
-                      }}
-                      className={`py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                        connectMode === 'otp'
-                          ? 'bg-white text-[#075E54] shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <PhoneCall className="w-3.5 h-3.5" />
-                      <span>Manual OTP Setup</span>
-                    </button>
-                  </div>
-
                   {connectMode === 'embedded' && (
                     <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Advanced Meta Business Login
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConnectMode('otp');
+                            setErrorMsg('');
+                          }}
+                          className="text-xs font-bold text-[#075E54] hover:underline cursor-pointer"
+                        >
+                          &larr; Back to Phone OTP Setup
+                        </button>
+                      </div>
+
                       <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-2 text-xs text-emerald-950">
                         <div className="flex items-center gap-2 font-extrabold text-sm text-[#075E54]">
                           <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                          <span>Connect Your Own Business &amp; WhatsApp Number</span>
+                          <span>Connect Existing Meta Business Portfolio</span>
                         </div>
                         <p className="text-emerald-900 leading-relaxed">
-                          Sign in with your Facebook Business account to connect your WhatsApp Business number and verify your shop display name in 1 step.
+                          Link an existing verified WhatsApp Business Account (WABA) directly via Meta Facebook Business Login.
                         </p>
                       </div>
 
                       {user?.role === 'SUPERADMIN' && metaConfig && !metaConfig.embedded_signup_ready && (
                         <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
                           <span className="font-bold">Admin Setup Pending:</span>{' '}
-                          Add {!metaConfig.meta_app_secret_configured ? 'App Secret' : ''}{!metaConfig.meta_app_secret_configured && !metaConfig.meta_embedded_config_configured ? ' & ' : ''}{!metaConfig.meta_embedded_config_configured ? 'Embedded Config ID' : ''} in <strong>Settings</strong> to enable 1-Click Facebook Signup.
+                          Add {!metaConfig.meta_app_secret_configured ? 'App Secret' : ''}{!metaConfig.meta_app_secret_configured && !metaConfig.meta_embedded_config_configured ? ' & ' : ''}{!metaConfig.meta_embedded_config_configured ? 'Embedded Config ID' : ''} in <strong>Settings</strong> to enable Meta Facebook Login.
                         </div>
                       )}
 
@@ -841,6 +823,22 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                       </>
                     )}
                   </button>
+
+                  {user?.role === 'SUPERADMIN' && metaConfig?.embedded_signup_ready && (
+                    <div className="pt-2 border-t border-slate-100 text-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConnectMode('embedded');
+                          setErrorMsg('');
+                        }}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 hover:text-[#1877F2] transition-colors cursor-pointer"
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        <span>Admin: Connect via Meta Facebook Business Signup</span>
+                      </button>
+                    </div>
+                  )}
                 </form>
                   )}
                 </div>

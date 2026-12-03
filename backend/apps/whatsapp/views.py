@@ -248,6 +248,18 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
             )
         return account
 
+    def _resolve_target_client(self, request):
+        """Resolves the target Client workspace for onboarding (supporting SuperAdmin X-Tenant-ID)."""
+        user = request.user
+        if not user.is_superadmin:
+            return user.client
+        cid = request.data.get('client_id') or request.headers.get('X-Tenant-ID')
+        if cid:
+            client_obj = Client.objects.filter(id=cid).first()
+            if client_obj:
+                return client_obj
+        return user.client or Client.objects.filter(name__icontains='bit byte').first() or Client.objects.first()
+
     def _build_meta_client(self, account):
         return MetaCloudAPIClient(
             phone_number_id=account.phone_number_id,
@@ -421,6 +433,8 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
         Dispatches a 6-digit SMS/Voice OTP via Meta Cloud API to verify and onboard a client's WhatsApp number.
         Returns friendly guidance if phone is active on mobile WhatsApp (Meta error 133010).
         """
+        from apps.settings_manager.models import PlatformSetting
+
         phone_number = request.data.get('phone_number', '').strip()
         business_name = request.data.get('business_name', '').strip()
         code_method = request.data.get('code_method', 'SMS').upper()
@@ -433,13 +447,19 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
         if not clean_phone.startswith('+') and len(clean_phone) == 10:
             clean_phone = '+91' + clean_phone
 
-        user = request.user
-        account = None
-        if user.client:
-            account = WhatsAppAccount.objects.filter(client=user.client).first()
+        target_client = self._resolve_target_client(request)
+        account = WhatsAppAccount.objects.filter(client=target_client).first() if target_client else None
 
-        access_token = (account.access_token if account and account.access_token else None) or getattr(settings, 'META_SYSTEM_USER_TOKEN', '')
-        waba_id = getattr(settings, 'META_WABA_ID', '')
+        access_token = (
+            (account.access_token if account and account.access_token else None)
+            or PlatformSetting.get_effective_setting('META_SYSTEM_USER_TOKEN', '')
+            or getattr(settings, 'META_SYSTEM_USER_TOKEN', '')
+        )
+        waba_id = (
+            (account.waba_id if account and account.waba_id else None)
+            or PlatformSetting.get_effective_setting('META_WABA_ID', '')
+            or getattr(settings, 'META_WABA_ID', '')
+        )
         target_phone_number_id = phone_number_id
 
         meta_client = MetaCloudAPIClient(
@@ -448,9 +468,12 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
             waba_id=waba_id
         )
 
-        # If phone_number_id is not yet registered for this new number, attach it to WABA first
+        # Attach new number to WABA before requesting OTP; never silently fall back to Admin's phone ID
         if not target_phone_number_id:
-            waba_res = meta_client.add_phone_number_to_waba(clean_phone, business_name or 'Business Partner')
+            waba_res = meta_client.add_phone_number_to_waba(
+                clean_phone,
+                business_name or (target_client.name if target_client else 'Business Partner'),
+            )
             if waba_res.get('already_registered_on_mobile'):
                 return Response({
                     'success': False,
@@ -461,9 +484,14 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
             elif waba_res.get('success'):
                 target_phone_number_id = waba_res.get('phone_number_id')
                 meta_client.phone_number_id = target_phone_number_id
-            else:
-                target_phone_number_id = (account.phone_number_id if account else None) or getattr(settings, 'META_PHONE_NUMBER_ID', '')
+            elif account and account.phone_number_id and clean_phone[-10:] in (account.phone_number or ''):
+                target_phone_number_id = account.phone_number_id
                 meta_client.phone_number_id = target_phone_number_id
+            else:
+                return Response({
+                    'success': False,
+                    'error': waba_res.get('error', 'Failed to attach phone number to Meta WhatsApp Business Account.')
+                }, status=status.HTTP_400_BAD_REQUEST)
 
         # Check if already registered and verified on Meta Cloud API
         if target_phone_number_id:
@@ -471,14 +499,14 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
             if status_res.get('success'):
                 details = status_res.get('details', {})
                 if details.get('code_verification_status') == 'VERIFIED':
-                    if user.client:
+                    if target_client:
                         account_obj, _ = WhatsAppAccount.objects.get_or_create(
-                            client=user.client,
+                            client=target_client,
                             defaults={
-                                'business_name': business_name or details.get('verified_name') or user.client.name,
+                                'business_name': business_name or details.get('verified_name') or target_client.name,
                                 'phone_number': clean_phone,
                                 'phone_number_id': target_phone_number_id,
-                                'waba_id': waba_id or getattr(settings, 'META_WABA_ID', 'default_waba'),
+                                'waba_id': waba_id or 'default_waba',
                                 'connection_status': 'CONNECTED',
                                 'quality_rating': details.get('quality_rating') or 'GREEN',
                                 'is_default': True,
@@ -488,6 +516,8 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
                         account_obj.quality_rating = details.get('quality_rating') or 'GREEN'
                         account_obj.phone_number = clean_phone
                         account_obj.phone_number_id = target_phone_number_id
+                        if waba_id:
+                            account_obj.waba_id = waba_id
                         if business_name:
                             account_obj.business_name = business_name
                         account_obj.is_default = True
@@ -532,6 +562,8 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
         Submits the 6-digit OTP code to Meta Cloud API to verify and register the phone number.
         Marks WhatsAppAccount as CONNECTED with Green quality.
         """
+        from apps.settings_manager.models import PlatformSetting
+
         phone_number = request.data.get('phone_number', '').strip()
         code = request.data.get('code', '').strip()
         pin = request.data.get('pin', '123456').strip()
@@ -545,31 +577,38 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
         if not clean_phone.startswith('+') and len(clean_phone) == 10:
             clean_phone = '+91' + clean_phone
 
-        user = request.user
-        account = None
-        if user.client:
-            account = WhatsAppAccount.objects.filter(client=user.client).first()
+        target_client = self._resolve_target_client(request)
+        account = WhatsAppAccount.objects.filter(client=target_client).first() if target_client else None
 
-        target_phone_number_id = phone_number_id or (account.phone_number_id if account else None) or getattr(settings, 'META_PHONE_NUMBER_ID', '')
-        access_token = (account.access_token if account and account.access_token else None) or getattr(settings, 'META_SYSTEM_USER_TOKEN', '')
+        target_phone_number_id = phone_number_id or (account.phone_number_id if account else None) or ''
+        access_token = (
+            (account.access_token if account and account.access_token else None)
+            or PlatformSetting.get_effective_setting('META_SYSTEM_USER_TOKEN', '')
+            or getattr(settings, 'META_SYSTEM_USER_TOKEN', '')
+        )
+        waba_id = (
+            (account.waba_id if account and account.waba_id else None)
+            or PlatformSetting.get_effective_setting('META_WABA_ID', '')
+            or getattr(settings, 'META_WABA_ID', '')
+        )
 
         meta_client = MetaCloudAPIClient(
             phone_number_id=target_phone_number_id,
             access_token=access_token,
-            waba_id=getattr(settings, 'META_WABA_ID', '')
+            waba_id=waba_id
         )
 
         result = meta_client.register_phone_number(pin=pin, code=code)
 
         if result.get('success'):
-            if user.client:
+            if target_client:
                 account_obj, _ = WhatsAppAccount.objects.get_or_create(
-                    client=user.client,
+                    client=target_client,
                     defaults={
-                        'business_name': business_name or user.client.name,
+                        'business_name': business_name or target_client.name,
                         'phone_number': clean_phone,
                         'phone_number_id': target_phone_number_id or f"meta_{clean_phone}",
-                        'waba_id': getattr(settings, 'META_WABA_ID', 'default_waba'),
+                        'waba_id': waba_id or 'default_waba',
                         'connection_status': 'CONNECTED',
                         'quality_rating': 'GREEN',
                         'is_default': True,
@@ -578,6 +617,10 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
                 account_obj.connection_status = 'CONNECTED'
                 account_obj.quality_rating = 'GREEN'
                 account_obj.phone_number = clean_phone
+                if target_phone_number_id:
+                    account_obj.phone_number_id = target_phone_number_id
+                if waba_id:
+                    account_obj.waba_id = waba_id
                 if business_name:
                     account_obj.business_name = business_name
                 account_obj.is_default = True
@@ -606,16 +649,7 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
         from apps.settings_manager.models import PlatformSetting
 
         user = request.user
-        target_client = user.client if not user.is_superadmin else None
-        if not target_client and user.is_superadmin:
-            cid = request.data.get('client_id') or request.headers.get('X-Tenant-ID')
-            if cid:
-                target_client = Client.objects.filter(id=cid).first()
-            if not target_client:
-                target_client = (
-                    Client.objects.filter(name__icontains='bit byte').first()
-                    or Client.objects.first()
-                )
+        target_client = self._resolve_target_client(request)
 
         if not target_client:
             return Response(
