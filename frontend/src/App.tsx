@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { Layout } from './components/Layout';
 import { ClientLayout } from './components/ClientLayout';
@@ -45,14 +45,65 @@ const LoadingScreen: React.FC = () => (
   </div>
 );
 
-// 1. Dedicated Admin Dashboard (/admin/dashboard) - Untouched Admin Experience
+const ADMIN_TABS = new Set([
+  'overview',
+  'clients',
+  'whatsapp-accounts',
+  'inbox',
+  'contacts',
+  'templates',
+  'campaigns',
+  'marketing',
+  'utility',
+  'authentication',
+  'service',
+  'message-history',
+  'chatbot',
+  'analytics',
+  'billing',
+  'transactions',
+  'webhooks',
+  'meta-balance',
+  'business-profile',
+  'settings',
+]);
+
+const CLIENT_TABS = new Set([
+  'overview',
+  'campaigns',
+  'marketing',
+  'utility',
+  'authentication',
+  'service',
+  'chatbot',
+  'inbox',
+  'message-history',
+  'contacts',
+  'templates',
+  'billing',
+  'transactions',
+  'analytics',
+  'business-profile',
+  'settings',
+]);
+
+// 1. Dedicated Admin Portal (/admin/:tab) - Real URL per page
 const AdminDashboardApp: React.FC = () => {
   const { user, loading } = useAuth();
-  const [currentTab, setCurrentTab] = useState('overview');
+  const { tab } = useParams<{ tab?: string }>();
+  const navigate = useNavigate();
 
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== 'SUPERADMIN') return <Navigate to="/client/dashboard" replace />;
+  if (user.role !== 'SUPERADMIN') return <Navigate to="/client/overview" replace />;
+
+  const currentTab = tab || 'overview';
+  if (currentTab === 'dashboard') return <Navigate to="/admin/overview" replace />;
+  if (!ADMIN_TABS.has(currentTab)) return <Navigate to="/admin/overview" replace />;
+
+  const setCurrentTab = (nextTab: string) => {
+    navigate(`/admin/${nextTab}`);
+  };
 
   return (
     <Layout currentTab={currentTab} setCurrentTab={setCurrentTab}>
@@ -79,14 +130,23 @@ const AdminDashboardApp: React.FC = () => {
   );
 };
 
-// 2. Dedicated Client Dashboard (/client/dashboard) - Completely Separate Client Portal
+// 2. Dedicated Client Portal (/client/:tab) - Real URL per page
 const ClientDashboardApp: React.FC = () => {
   const { user, loading } = useAuth();
-  const [currentTab, setCurrentTab] = useState('overview');
+  const { tab } = useParams<{ tab?: string }>();
+  const navigate = useNavigate();
 
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role === 'SUPERADMIN') return <Navigate to="/admin/dashboard" replace />;
+  if (user.role === 'SUPERADMIN') return <Navigate to="/admin/overview" replace />;
+
+  const currentTab = tab || 'overview';
+  if (currentTab === 'dashboard') return <Navigate to="/client/overview" replace />;
+  if (!CLIENT_TABS.has(currentTab)) return <Navigate to="/client/overview" replace />;
+
+  const setCurrentTab = (nextTab: string) => {
+    navigate(`/client/${nextTab}`);
+  };
 
   return (
     <ClientLayout currentTab={currentTab} setCurrentTab={setCurrentTab}>
@@ -114,13 +174,10 @@ const RoleDashboardRedirect: React.FC = () => {
   const { user, loading } = useAuth();
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={user.role === 'SUPERADMIN' ? '/admin/dashboard' : '/client/dashboard'} replace />;
+  return <Navigate to={user.role === 'SUPERADMIN' ? '/admin/overview' : '/client/overview'} replace />;
 };
 
 export const AppContent: React.FC = () => {
-  const { user } = useAuth();
-  const homeRedirect = user?.role === 'SUPERADMIN' ? '/admin/dashboard' : '/client/dashboard';
-
   return (
     <BrowserRouter>
       <Routes>
@@ -133,9 +190,11 @@ export const AppContent: React.FC = () => {
         {/* Dedicated Separate Register Page */}
         <Route path="/register" element={<RegisterView />} />
 
-        {/* Separate Role-Based Dashboards */}
-        <Route path="/admin/dashboard" element={<AdminDashboardApp />} />
-        <Route path="/client/dashboard" element={<ClientDashboardApp />} />
+        {/* Separate Role-Based Portals with Real Per-Page URLs */}
+        <Route path="/admin" element={<Navigate to="/admin/overview" replace />} />
+        <Route path="/admin/:tab" element={<AdminDashboardApp />} />
+        <Route path="/client" element={<Navigate to="/client/overview" replace />} />
+        <Route path="/client/:tab" element={<ClientDashboardApp />} />
         <Route path="/dashboard" element={<RoleDashboardRedirect />} />
 
         {/* Public Legal & Meta Review Compliance Pages */}

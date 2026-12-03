@@ -26,7 +26,7 @@ def health_check(request):
     })
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path('django-admin/', admin.site.urls),
     path('api/health/', health_check, name='health_check'),
     path('api/auth/', include('apps.authentication.urls')),
     path('api/clients/', include('apps.clients.urls')),
@@ -55,5 +55,5 @@ if frontend_assets_dir.exists():
 frontend_index = settings.BASE_DIR.parent / 'frontend' / 'dist' / 'index.html'
 if frontend_index.exists():
     urlpatterns.append(
-        re_path(r'^(?!api/|admin/|static/|media/|assets/).*$', TemplateView.as_view(template_name='index.html'), name='frontend-spa')
+        re_path(r'^(?!api/|django-admin/|static/|media/|assets/).*$', TemplateView.as_view(template_name='index.html'), name='frontend-spa')
     )
