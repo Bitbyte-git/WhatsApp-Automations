@@ -685,9 +685,9 @@ const Footer: React.FC = () => {
         <div className="container footer__bottom-inner">
           <p className="footer__copy">© 2026 BitByte Technologies. All rights reserved.</p>
           <div className="footer__legal">
-            <a href="#" className="footer__legal-link">Privacy Policy</a>
-            <a href="#" className="footer__legal-link">Terms of Service</a>
-            <a href="#" className="footer__legal-link">Cookies</a>
+            <Link to="/privacy-policy" className="footer__legal-link">Privacy Policy</Link>
+            <Link to="/terms" className="footer__legal-link">Terms of Service</Link>
+            <Link to="/data-deletion" className="footer__legal-link">Data Deletion</Link>
           </div>
         </div>
       </div>

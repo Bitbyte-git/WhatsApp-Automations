@@ -1,5 +1,7 @@
 from django.core.management.base import BaseCommand
 from apps.authentication.models import User
+from apps.billing.models import Wallet
+from apps.clients.models import Client
 from apps.settings_manager.models import PlatformSetting
 
 class Command(BaseCommand):
@@ -19,7 +21,8 @@ class Command(BaseCommand):
                 'role': 'SUPERADMIN'
             }
         )
-        admin.set_password(admin_pass)
+        if created:
+            admin.set_password(admin_pass)
         admin.is_staff = True
         admin.is_superuser = True
         admin.role = 'SUPERADMIN'
@@ -35,6 +38,39 @@ class Command(BaseCommand):
                 full_name='BitByte System Admin',
                 phone_number='+919876543210'
             )
+
+        # 1b. Isolated Demo Account for Meta App Review
+        reviewer_email = 'meta-reviewer@whatsappaiagent.in'
+        reviewer_pass = 'MetaReview@2026'
+        review_client, _ = Client.objects.get_or_create(
+            name='WhatsApp AI Agent Demo Review',
+            defaults={
+                'company_email': reviewer_email,
+                'phone_number': '+919943743136',
+                'website': 'https://whatsappaiagent.in/',
+                'status': 'ACTIVE',
+            },
+        )
+        Wallet.objects.get_or_create(
+            client=review_client,
+            defaults={'balance': 500.00, 'currency': 'INR'},
+        )
+        reviewer_user, _ = User.objects.get_or_create(
+            email=reviewer_email,
+            defaults={
+                'full_name': 'Meta App Reviewer',
+                'phone_number': '+919943743136',
+                'role': 'CLIENT',
+                'client': review_client,
+                'is_active': True,
+            },
+        )
+        reviewer_user.client = review_client
+        reviewer_user.role = 'CLIENT'
+        reviewer_user.is_active = True
+        reviewer_user.set_password(reviewer_pass)
+        reviewer_user.save()
+        self.stdout.write(self.style.SUCCESS(f"Meta App Review demo client configured: {reviewer_email}"))
 
         # 2. Platform Settings
         defaults = [

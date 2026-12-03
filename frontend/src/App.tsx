@@ -26,6 +26,7 @@ import { AdminBusinessProfileView } from './views/AdminBusinessProfileView';
 import { ClientBusinessProfileView } from './views/ClientBusinessProfileView';
 import { AdminAuthenticationView } from './views/AdminAuthenticationView';
 import { ClientAuthenticationView } from './views/ClientAuthenticationView';
+import { LegalView } from './views/LegalView';
 
 const LoadingScreen: React.FC = () => (
   <div className="min-h-screen bg-[#F5F7F8] flex flex-col items-center justify-center">
@@ -129,6 +130,11 @@ export const AppContent: React.FC = () => {
         <Route path="/admin/dashboard" element={<AdminDashboardApp />} />
         <Route path="/client/dashboard" element={<ClientDashboardApp />} />
         <Route path="/dashboard" element={<RoleDashboardRedirect />} />
+
+        {/* Public Legal & Meta Review Compliance Pages */}
+        <Route path="/privacy-policy" element={<LegalView section="privacy" />} />
+        <Route path="/terms" element={<LegalView section="terms" />} />
+        <Route path="/data-deletion" element={<LegalView section="deletion" />} />
 
         {/* Fallback Catch-all */}
         <Route path="*" element={<Navigate to="/" replace />} />

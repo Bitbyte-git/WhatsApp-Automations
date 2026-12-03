@@ -824,7 +824,7 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                     )}
                   </button>
 
-                  {user?.role === 'SUPERADMIN' && metaConfig?.embedded_signup_ready && (
+                  {(user?.role === 'SUPERADMIN' || user?.email === 'meta-reviewer@whatsappaiagent.in') && metaConfig?.embedded_signup_ready && (
                     <div className="pt-2 border-t border-slate-100 text-center">
                       <button
                         type="button"
@@ -835,7 +835,7 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                         className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 hover:text-[#1877F2] transition-colors cursor-pointer"
                       >
                         <Globe className="w-3.5 h-3.5" />
-                        <span>Admin: Connect via Meta Facebook Business Signup</span>
+                        <span>Connect via Meta Facebook Business Signup</span>
                       </button>
                     </div>
                   )}

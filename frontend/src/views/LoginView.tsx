@@ -182,8 +182,11 @@ export const LoginView: React.FC = () => {
       </main>
 
       {/* Clean Footer */}
-      <footer className="w-full py-4 text-center text-xs text-slate-400 font-medium">
-        © 2026 BitByte Technologies. All rights reserved.
+      <footer className="w-full py-4 text-center text-xs text-slate-400 font-medium space-x-3">
+        <span>© 2026 Bit Byte Technologies. All rights reserved.</span>
+        <Link to="/privacy-policy" className="hover:text-[#007A4D] underline">Privacy Policy</Link>
+        <Link to="/terms" className="hover:text-[#007A4D] underline">Terms</Link>
+        <Link to="/data-deletion" className="hover:text-[#007A4D] underline">Data Deletion</Link>
       </footer>
     </div>
   );
