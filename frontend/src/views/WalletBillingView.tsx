@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Wallet, Plus, AlertTriangle } from 'lucide-react';
+import { Wallet, Plus, AlertTriangle, Lock, Eye, EyeOff } from 'lucide-react';
 import { api } from '../services/api';
 import { Wallet as WalletType, WalletTransaction, UsageRecord } from '../types';
 import { Modal } from '../components/Modal';
@@ -35,6 +35,8 @@ export const WalletBillingView: React.FC = () => {
   const [gstPercentage, setGstPercentage] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState('ADMIN_CREDIT');
   const [referenceId, setReferenceId] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [recharging, setRecharging] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -122,6 +124,10 @@ export const WalletBillingView: React.FC = () => {
   const handleRecharge = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isSuperAdmin) return;
+    if (!adminPassword.trim()) {
+      setFormError('Please enter your Admin password to confirm credit transfer.');
+      return;
+    }
     setFormError('');
     setRecharging(true);
 
@@ -132,6 +138,7 @@ export const WalletBillingView: React.FC = () => {
         gst_percentage: parseFloat(gstPercentage || '0') || 0,
         payment_method: paymentMethod,
         reference_id: referenceId || undefined,
+        admin_password: adminPassword,
       };
 
       if (targetCid) {
@@ -140,6 +147,7 @@ export const WalletBillingView: React.FC = () => {
 
       await api.rechargeWallet(payload);
       setModalOpen(false);
+      setAdminPassword('');
       loadBillingData();
       window.dispatchEvent(new Event('bitbyte-wallet-updated'));
     } catch (err: any) {
@@ -614,6 +622,30 @@ export const WalletBillingView: React.FC = () => {
                 onChange={(e) => setReferenceId(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 font-mono"
               />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                Admin Password (Security Check) *
+              </label>
+              <div className="relative">
+                <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+                <input
+                  type={showAdminPassword ? 'text' : 'password'}
+                  required
+                  placeholder="Enter your Admin password to confirm"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  className="w-full pl-8 pr-9 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 font-semibold"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAdminPassword(!showAdminPassword)}
+                  className="absolute right-2.5 top-2 text-gray-400 hover:text-gray-600"
+                >
+                  {showAdminPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
 
             <div className="pt-3 flex justify-end space-x-2">

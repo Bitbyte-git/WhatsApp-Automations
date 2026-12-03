@@ -21,6 +21,12 @@ interface ClientOverviewViewProps {
 export const ClientOverviewView: React.FC<ClientOverviewViewProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const [stats, setStats] = useState<OverviewStats | null>(null);
+  const [rates, setRates] = useState({
+    MARKETING: '1.00',
+    UTILITY: '0.25',
+    AUTHENTICATION: '0.25',
+    SERVICE: '0.50',
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -29,8 +35,14 @@ export const ClientOverviewView: React.FC<ClientOverviewViewProps> = ({ onNaviga
       setLoading(true);
       setError('');
       try {
-        const res = await api.getOverviewStats('');
+        const [res, wallRes] = await Promise.all([
+          api.getOverviewStats(''),
+          api.getWallet('').catch(() => null),
+        ]);
         setStats(res);
+        if (wallRes?.effective_rates) {
+          setRates(wallRes.effective_rates);
+        }
       } catch (err: any) {
         setError(err.message || 'Failed to load workspace summary.');
       } finally {
@@ -152,23 +164,43 @@ export const ClientOverviewView: React.FC<ClientOverviewViewProps> = ({ onNaviga
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
-            <p className="text-[11px] font-bold text-[#075E54] uppercase">Marketing</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{stats?.category_breakdown?.marketing || 0}</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">Campaigns & Offers</p>
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-[11px] font-bold text-[#075E54] uppercase">Marketing</p>
+              <span className="px-2 py-0.5 rounded-md bg-white text-[#075E54] border border-emerald-200 text-[10px] font-black">
+                ₹{parseFloat(rates.MARKETING).toFixed(2)}/msg
+              </span>
+            </div>
+            <p className="text-2xl font-black text-slate-900 mt-1.5">{stats?.category_breakdown?.marketing || 0}</p>
+            <p className="text-[10px] text-slate-500 mt-0.5">Promotional Campaigns</p>
           </div>
           <div className="p-4 rounded-xl bg-sky-50/70 border border-sky-100">
-            <p className="text-[11px] font-bold text-sky-800 uppercase">Utility</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{stats?.category_breakdown?.utility || 0}</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">Order & Bill Updates</p>
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-[11px] font-bold text-sky-800 uppercase">Utility</p>
+              <span className="px-2 py-0.5 rounded-md bg-white text-sky-800 border border-sky-200 text-[10px] font-black">
+                ₹{parseFloat(rates.UTILITY).toFixed(2)}/msg
+              </span>
+            </div>
+            <p className="text-2xl font-black text-slate-900 mt-1.5">{stats?.category_breakdown?.utility || 0}</p>
+            <p className="text-[10px] text-slate-500 mt-0.5">Order &amp; Bill Updates</p>
           </div>
           <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-100">
-            <p className="text-[11px] font-bold text-amber-800 uppercase">Authentication</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{stats?.category_breakdown?.authentication || 0}</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">OTPs & Verification</p>
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-[11px] font-bold text-amber-800 uppercase">Authentication</p>
+              <span className="px-2 py-0.5 rounded-md bg-white text-amber-800 border border-amber-200 text-[10px] font-black">
+                ₹{parseFloat(rates.AUTHENTICATION).toFixed(2)}/msg
+              </span>
+            </div>
+            <p className="text-2xl font-black text-slate-900 mt-1.5">{stats?.category_breakdown?.authentication || 0}</p>
+            <p className="text-[10px] text-slate-500 mt-0.5">OTPs &amp; Verification</p>
           </div>
           <div className="p-4 rounded-xl bg-purple-50/70 border border-purple-100">
-            <p className="text-[11px] font-bold text-purple-800 uppercase">Service</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{stats?.category_breakdown?.service || 0}</p>
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-[11px] font-bold text-purple-800 uppercase">Service</p>
+              <span className="px-2 py-0.5 rounded-md bg-white text-purple-800 border border-purple-200 text-[10px] font-black">
+                ₹{parseFloat(rates.SERVICE).toFixed(2)}/msg
+              </span>
+            </div>
+            <p className="text-2xl font-black text-slate-900 mt-1.5">{stats?.category_breakdown?.service || 0}</p>
             <p className="text-[10px] text-slate-500 mt-0.5">Customer Replies</p>
           </div>
         </div>
@@ -210,8 +242,8 @@ export const ClientOverviewView: React.FC<ClientOverviewViewProps> = ({ onNaviga
             <Wallet className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs font-extrabold text-slate-900">Recharge Wallet</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Top-up prepaid credits</p>
+            <p className="text-xs font-extrabold text-slate-900">Wallet &amp; Credits</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">View balance &amp; active rates</p>
           </div>
         </button>
       </div>

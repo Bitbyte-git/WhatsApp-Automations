@@ -80,6 +80,12 @@ class RechargeWalletView(views.APIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         data = serializer.validated_data
+        if not request.user.check_password(data['admin_password']):
+            return Response(
+                {'error': 'Incorrect Admin password. Credit transfer cancelled.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         amount = Decimal(str(data['amount']))
         gst_pct = Decimal(str(data.get('gst_percentage') or '0.00'))
         gst_amt = (amount * gst_pct / Decimal('100')).quantize(Decimal('0.01'))

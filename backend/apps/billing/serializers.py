@@ -86,3 +86,4 @@ class RechargeWalletSerializer(serializers.Serializer):
         min_value=0,
         max_value=100,
     )
+    admin_password = serializers.CharField(write_only=True, required=True, allow_blank=False)

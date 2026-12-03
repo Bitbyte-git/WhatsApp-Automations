@@ -16,26 +16,38 @@ import { StatCard } from '../components/StatCard';
 import { useAuth } from '../context/AuthContext';
 
 export const AnalyticsView: React.FC = () => {
-  const { user, activeTenantId } = useAuth();
+  const { activeTenantId } = useAuth();
   const [range, setRange] = useState<'today' | '7d' | '30d'>('7d');
   const [data, setData] = useState<any>(null);
   const [overview, setOverview] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [rates, setRates] = useState({
+    MARKETING: '1.00',
+    UTILITY: '0.25',
+    AUTHENTICATION: '0.25',
+    SERVICE: '0.50',
+  });
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [chartMounted, setChartMounted] = useState(false);
 
   const loadAnalytics = async () => {
-    setLoading(true);
+    setChartMounted(false);
     try {
       const tenantParam = activeTenantId ? `client_id=${activeTenantId}` : '';
-      const [analyticsRes, overviewRes] = await Promise.all([
+      const [analyticsRes, overviewRes, wallRes] = await Promise.all([
         api.getMessageAnalytics(range, tenantParam),
         api.getOverviewStats(tenantParam),
+        api.getWallet(tenantParam).catch(() => null),
       ]);
       setData(analyticsRes);
       setOverview(overviewRes);
+      const er = wallRes?.effective_rates || wallRes?.default_rates;
+      if (er) {
+        setRates(er);
+      }
     } catch {
       setData(null);
     } finally {
-      setLoading(false);
+      setTimeout(() => setChartMounted(true), 60);
     }
   };
 
@@ -104,35 +116,100 @@ export const AnalyticsView: React.FC = () => {
         />
       </div>
 
-      {/* Time-Series Chart */}
+      {/* Smooth Animated Traffic Chart */}
       <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-card">
-        <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4">
-          Message Traffic Breakdown ({range})
-        </h3>
-        {data && data.time_series && data.time_series.length > 0 ? (
-          <div className="space-y-3">
-            {data.time_series.map((item: any, idx: number) => {
-              const max = Math.max(...data.time_series.map((d: any) => d.sent || 1));
-              const pct = Math.min(100, Math.round(((item.sent || 0) / max) * 100));
-              return (
-                <div key={idx} className="flex items-center text-xs">
-                  <span className="w-16 font-medium text-gray-600 shrink-0">{item.date}</span>
-                  <div className="flex-1 bg-gray-100 rounded-full h-3 mx-3 overflow-hidden flex">
-                    <div
-                      style={{ width: `${pct}%` }}
-                      className="bg-[#25D366] h-full transition-all duration-300"
-                    />
-                  </div>
-                  <div className="w-40 text-right space-x-2 font-medium">
-                    <span className="text-gray-800">{item.sent} sent</span>
-                    <span className="text-emerald-600">{item.delivered} delivered</span>
-                    <span className="text-rose-600">{item.failed} failed</span>
-                  </div>
-                </div>
-              );
-            })}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+          <div>
+            <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
+              Message Traffic Breakdown ({range === '7d' ? 'Last 7 Days' : range === '30d' ? 'Last 30 Days' : 'Today'})
+            </h3>
+            <p className="text-[11px] text-gray-400 mt-0.5">Hover any day bar to view sent, delivered &amp; failed counts</p>
           </div>
-        ) : (
+          <div className="flex items-center gap-3 text-[11px] font-bold">
+            <span className="inline-flex items-center gap-1.5 text-emerald-700">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#25D366]" /> Delivered
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-sky-700">
+              <span className="w-2.5 h-2.5 rounded-full bg-sky-500" /> Sent
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-rose-600">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-400" /> Failed
+            </span>
+          </div>
+        </div>
+
+        {data && data.time_series && data.time_series.length > 0 ? (() => {
+          const series = data.time_series;
+          const maxVal = Math.max(
+            1,
+            ...series.map((d: any) => Math.max(d.sent || 0, d.delivered || 0, d.failed || 0))
+          );
+
+          return (
+            <div className="relative pt-4">
+              {/* Subtle Horizontal Grid Lines */}
+              <div className="h-56 flex items-end gap-2 sm:gap-3 border-b border-slate-200 pb-2 px-1 relative">
+                {[0.25, 0.5, 0.75, 1].map((line) => (
+                  <div
+                    key={line}
+                    style={{ bottom: `${line * 100}%` }}
+                    className="absolute left-0 right-0 border-t border-dashed border-slate-100 pointer-events-none"
+                  />
+                ))}
+
+                {series.map((item: any, idx: number) => {
+                  const delivH = chartMounted ? Math.max((item.delivered || 0) > 0 ? 8 : 2, Math.round(((item.delivered || 0) / maxVal) * 100)) : 2;
+                  const sentH = chartMounted ? Math.max((item.sent || 0) > 0 ? 8 : 2, Math.round(((item.sent || 0) / maxVal) * 100)) : 2;
+                  const failH = chartMounted ? Math.max((item.failed || 0) > 0 ? 6 : 0, Math.round(((item.failed || 0) / maxVal) * 100)) : 0;
+                  const isHover = hoveredIdx === idx;
+
+                  return (
+                    <div
+                      key={idx}
+                      onMouseEnter={() => setHoveredIdx(idx)}
+                      onMouseLeave={() => setHoveredIdx(null)}
+                      className="flex-1 h-full flex flex-col justify-end items-center group relative cursor-pointer"
+                    >
+                      {/* Hover Tooltip */}
+                      {isHover && (
+                        <div className="absolute -top-14 z-20 bg-slate-900 text-white rounded-xl px-2.5 py-1.5 text-[10px] shadow-lg whitespace-nowrap pointer-events-none animate-in fade-in duration-150">
+                          <p className="font-bold text-emerald-300">{item.date}</p>
+                          <p>Delivered: {item.delivered || 0} • Sent: {item.sent || 0} • Failed: {item.failed || 0}</p>
+                        </div>
+                      )}
+
+                      <div className={`w-full max-w-[44px] h-full flex items-end justify-center gap-1 px-1 rounded-t-xl transition-colors ${isHover ? 'bg-emerald-50/70' : ''}`}>
+                        <div
+                          style={{ height: `${delivH}%`, transitionDelay: `${idx * 45}ms` }}
+                          className="flex-1 bg-gradient-to-t from-[#075E54] to-[#25D366] rounded-t-md transition-all duration-700 ease-out"
+                        />
+                        <div
+                          style={{ height: `${sentH}%`, transitionDelay: `${idx * 45 + 30}ms` }}
+                          className="flex-1 bg-gradient-to-t from-sky-600 to-sky-400 rounded-t-md transition-all duration-700 ease-out opacity-85"
+                        />
+                        {failH > 0 && (
+                          <div
+                            style={{ height: `${failH}%`, transitionDelay: `${idx * 45 + 60}ms` }}
+                            className="flex-1 bg-rose-400 rounded-t-md transition-all duration-700 ease-out"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* X-Axis Labels */}
+              <div className="flex gap-2 sm:gap-3 pt-2 px-1">
+                {series.map((item: any, idx: number) => (
+                  <div key={idx} className="flex-1 text-center text-[10px] font-semibold text-slate-500 truncate">
+                    {item.date}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })() : (
           <div className="py-12 text-center text-xs text-gray-400 bg-gray-50 rounded-xl border border-dashed border-gray-200">
             No message analytics recorded in the database yet.
           </div>
@@ -143,43 +220,43 @@ export const AnalyticsView: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-card">
           <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4">
-            Official Meta Category Usage
+            WhatsApp Category Usage
           </h3>
           <div className="space-y-4 text-xs">
             <div>
               <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Marketing (Promotions, Offers)</span>
+                <span>Marketing (Promotions)</span>
                 <span>{data?.categories?.marketing ?? 0} msgs</span>
               </div>
-              <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                <div className="bg-emerald-500 h-full" style={{ width: `${Math.min(100, (data?.categories?.marketing || 0) * 10)}%` }} />
+              <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden">
+                <div className="bg-emerald-500 h-full transition-all duration-700 ease-out" style={{ width: chartMounted ? `${Math.min(100, (data?.categories?.marketing || 0) * 10)}%` : '0%' }} />
               </div>
             </div>
             <div>
               <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Utility (Transactions, Orders, Invoices)</span>
+                <span>Utility (Orders &amp; Invoices)</span>
                 <span>{data?.categories?.utility ?? 0} msgs</span>
               </div>
-              <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                <div className="bg-blue-500 h-full" style={{ width: `${Math.min(100, (data?.categories?.utility || 0) * 10)}%` }} />
+              <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden">
+                <div className="bg-blue-500 h-full transition-all duration-700 ease-out" style={{ width: chartMounted ? `${Math.min(100, (data?.categories?.utility || 0) * 10)}%` : '0%' }} />
               </div>
             </div>
             <div>
               <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Authentication (OTPs, Security)</span>
+                <span>Authentication (OTPs &amp; Security)</span>
                 <span>{data?.categories?.authentication ?? 0} msgs</span>
               </div>
-              <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                <div className="bg-amber-500 h-full" style={{ width: `${Math.min(100, (data?.categories?.authentication || 0) * 10)}%` }} />
+              <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden">
+                <div className="bg-amber-500 h-full transition-all duration-700 ease-out" style={{ width: chartMounted ? `${Math.min(100, (data?.categories?.authentication || 0) * 10)}%` : '0%' }} />
               </div>
             </div>
             <div>
               <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Service (Inbound Support 24h Window)</span>
+                <span>Service (Customer Support 24h)</span>
                 <span>{data?.categories?.service ?? 0} msgs</span>
               </div>
-              <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                <div className="bg-purple-500 h-full" style={{ width: `${Math.min(100, (data?.categories?.service || 0) * 10)}%` }} />
+              <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden">
+                <div className="bg-purple-500 h-full transition-all duration-700 ease-out" style={{ width: chartMounted ? `${Math.min(100, (data?.categories?.service || 0) * 10)}%` : '0%' }} />
               </div>
             </div>
           </div>
@@ -187,32 +264,39 @@ export const AnalyticsView: React.FC = () => {
 
         <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-card">
           <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-2">
-            Pricing & Charge Structure
+            Active Messaging Rate Card
           </h3>
           <p className="text-xs text-gray-500 mb-4">
-            Transparent breakdown separating Meta Cloud API pass-through charges from BitByte platform fees.
+            Per-message credits deducted from your prepaid wallet across WhatsApp Cloud API categories.
           </p>
-          <div className="space-y-3 text-xs">
-            <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex justify-between items-center">
+          <div className="space-y-2.5 text-xs">
+            <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100 flex justify-between items-center">
               <div>
-                <p className="font-semibold text-gray-800">Marketing Conversation</p>
-                <p className="text-[11px] text-gray-400">Meta pass-through: ₹0.70 + BitByte platform: ₹0.15</p>
+                <p className="font-bold text-gray-800">Marketing Broadcast</p>
+                <p className="text-[11px] text-gray-500">Promotional campaigns &amp; updates</p>
               </div>
-              <span className="font-bold text-gray-900">₹0.85 / msg</span>
+              <span className="font-black text-[#075E54] text-sm">₹{parseFloat(rates.MARKETING).toFixed(2)} / msg</span>
             </div>
-            <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex justify-between items-center">
+            <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-100 flex justify-between items-center">
               <div>
-                <p className="font-semibold text-gray-800">Utility Message</p>
-                <p className="text-[11px] text-gray-400">Meta pass-through: ₹0.30 + BitByte platform: ₹0.10</p>
+                <p className="font-bold text-gray-800">Utility Notification</p>
+                <p className="text-[11px] text-gray-500">Orders, invoices &amp; alerts</p>
               </div>
-              <span className="font-bold text-gray-900">₹0.40 / msg</span>
+              <span className="font-black text-blue-700 text-sm">₹{parseFloat(rates.UTILITY).toFixed(2)} / msg</span>
             </div>
-            <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex justify-between items-center">
+            <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-100 flex justify-between items-center">
               <div>
-                <p className="font-semibold text-gray-800">Service Conversation</p>
-                <p className="text-[11px] text-gray-400">Meta pass-through: ₹0.30 + BitByte platform: ₹0.10</p>
+                <p className="font-bold text-gray-800">Authentication / OTP</p>
+                <p className="text-[11px] text-gray-500">Verification &amp; login codes</p>
               </div>
-              <span className="font-bold text-gray-900">₹0.40 / msg</span>
+              <span className="font-black text-amber-700 text-sm">₹{parseFloat(rates.AUTHENTICATION).toFixed(2)} / msg</span>
+            </div>
+            <div className="p-3 bg-purple-50/60 rounded-xl border border-purple-100 flex justify-between items-center">
+              <div>
+                <p className="font-bold text-gray-800">Service Conversation</p>
+                <p className="text-[11px] text-gray-500">Live chat &amp; 24h customer replies</p>
+              </div>
+              <span className="font-black text-purple-700 text-sm">₹{parseFloat(rates.SERVICE).toFixed(2)} / msg</span>
             </div>
           </div>
         </div>

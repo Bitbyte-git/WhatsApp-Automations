@@ -54,6 +54,8 @@ export const ClientsView: React.FC = () => {
   const [rechargeAmount, setRechargeAmount] = useState('500');
   const [rechargeGst, setRechargeGst] = useState('0');
   const [rechargeRef, setRechargeRef] = useState('');
+  const [rechargePassword, setRechargePassword] = useState('');
+  const [showRechargePassword, setShowRechargePassword] = useState(false);
   const [recharging, setRecharging] = useState(false);
   const [rechargeError, setRechargeError] = useState('');
 
@@ -91,6 +93,10 @@ export const ClientsView: React.FC = () => {
       setRechargeError('Enter a valid amount greater than 0.');
       return;
     }
+    if (!rechargePassword.trim()) {
+      setRechargeError('Please enter your Admin password to confirm credit transfer.');
+      return;
+    }
     setRechargeError('');
     setRecharging(true);
     try {
@@ -100,9 +106,11 @@ export const ClientsView: React.FC = () => {
         gst_percentage: parseFloat(rechargeGst || '0') || 0,
         payment_method: 'ADMIN_CREDIT',
         reference_id: rechargeRef.trim() || undefined,
+        admin_password: rechargePassword,
       });
       setSuccessMsg(`Added ₹${amt.toFixed(2)} to "${rechargeClient.name}" wallet.`);
       setRechargeClient(null);
+      setRechargePassword('');
       loadClients();
       window.dispatchEvent(new Event('bitbyte-wallet-updated'));
     } catch (err: any) {
@@ -340,6 +348,8 @@ export const ClientsView: React.FC = () => {
                             setRechargeAmount('500');
                             setRechargeGst('0');
                             setRechargeRef('');
+                            setRechargePassword('');
+                            setShowRechargePassword(false);
                             setRechargeError('');
                           }}
                           className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
@@ -716,6 +726,29 @@ export const ClientsView: React.FC = () => {
               onChange={(e) => setRechargeRef(e.target.value)}
               className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
             />
+          </div>
+          <div>
+            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+              Admin Password (Security Check) *
+            </label>
+            <div className="relative">
+              <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+              <input
+                type={showRechargePassword ? 'text' : 'password'}
+                required
+                placeholder="Enter your Admin password to confirm"
+                value={rechargePassword}
+                onChange={(e) => setRechargePassword(e.target.value)}
+                className="w-full pl-8 pr-9 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 font-semibold"
+              />
+              <button
+                type="button"
+                onClick={() => setShowRechargePassword(!showRechargePassword)}
+                className="absolute right-2.5 top-2 text-gray-400 hover:text-gray-600"
+              >
+                {showRechargePassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
           </div>
           <div className="pt-2 flex justify-end space-x-2">
             <button

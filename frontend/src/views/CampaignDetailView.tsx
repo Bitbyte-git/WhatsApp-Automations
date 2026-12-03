@@ -34,37 +34,39 @@ interface CampaignDetailViewProps {
   onBack: () => void;
 }
 
-// Clean Meta WhatsApp Cloud API Official Rates (India - IN)
-export const getMessageRealCost = (category: string, status: string, isPaidService = false) => {
-  // Official Meta Rule: FAILED messages are NEVER charged by Meta!
+// Client WhatsApp Messaging Rates (uses dynamic effective rates; failed messages never charged)
+export const getMessageRealCost = (
+  category: string,
+  status: string,
+  effectiveRates?: { MARKETING: number; UTILITY: number; AUTHENTICATION: number; SERVICE: number }
+) => {
   if (status === 'FAILED') {
     return { rate: 0, text: '₹0.00', label: 'Failed (No Charge)', isFree: true };
   }
+  const r = effectiveRates || { MARKETING: 1.0, UTILITY: 0.25, AUTHENTICATION: 0.25, SERVICE: 0.5 };
   const cat = (category || '').toUpperCase();
   if (cat === 'SERVICE') {
-    // Meta Free Tier (First 1,000 monthly / 24h window) is ₹0.00.
-    // When paid tier applies beyond monthly free quota, standard Meta rate is ₹0.29.
-    if (isPaidService) {
-      return { rate: 0.29, text: '₹0.29', label: 'Service (Paid Tier)', isFree: false };
-    }
-    return { rate: 0, text: '₹0.00', label: 'Service (Free 24h Window)', isFree: true };
+    return { rate: r.SERVICE, text: `₹${r.SERVICE.toFixed(2)}`, label: 'Service Rate', isFree: r.SERVICE === 0 };
   }
   if (cat === 'UTILITY') {
-    // Clean Meta Utility Rate for India: ₹0.12 per message
-    return { rate: 0.12, text: '₹0.12', label: 'Meta Utility Rate', isFree: false };
+    return { rate: r.UTILITY, text: `₹${r.UTILITY.toFixed(2)}`, label: 'Utility Rate', isFree: r.UTILITY === 0 };
   }
   if (cat === 'AUTHENTICATION' || cat === 'AUTH' || cat === 'OTP') {
-    // Clean Meta Authentication Rate for India: ₹0.12 per message
-    return { rate: 0.12, text: '₹0.12', label: 'Meta Auth/OTP Rate', isFree: false };
+    return { rate: r.AUTHENTICATION, text: `₹${r.AUTHENTICATION.toFixed(2)}`, label: 'Auth / OTP Rate', isFree: r.AUTHENTICATION === 0 };
   }
-  // Marketing Broadcast: Clean Meta Marketing Rate for India: ₹0.86 per message
-  return { rate: 0.86, text: '₹0.86', label: 'Meta Marketing Rate', isFree: false };
+  return { rate: r.MARKETING, text: `₹${r.MARKETING.toFixed(2)}`, label: 'Marketing Rate', isFree: r.MARKETING === 0 };
 };
 
 export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaignId, onBack }) => {
   const [loading, setLoading] = useState(true);
   const [campaignData, setCampaignData] = useState<any>(null);
   const [recipients, setRecipients] = useState<CampaignRecipientItem[]>([]);
+  const [effectiveRates, setEffectiveRates] = useState({
+    MARKETING: 1.0,
+    UTILITY: 0.25,
+    AUTHENTICATION: 0.25,
+    SERVICE: 0.5,
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
@@ -72,7 +74,19 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
   const fetchRecipients = async () => {
     setLoading(true);
     try {
-      const res = await api.getCampaignRecipients(campaignId);
+      const [res, wallRes] = await Promise.all([
+        api.getCampaignRecipients(campaignId),
+        api.getWallet().catch(() => null),
+      ]);
+      const er = wallRes?.effective_rates || wallRes?.default_rates;
+      if (er) {
+        setEffectiveRates({
+          MARKETING: parseFloat(er.MARKETING || '1.00'),
+          UTILITY: parseFloat(er.UTILITY || '0.25'),
+          AUTHENTICATION: parseFloat(er.AUTHENTICATION || '0.25'),
+          SERVICE: parseFloat(er.SERVICE || '0.50'),
+        });
+      }
       if (res) {
         setCampaignData({
           id: res.campaign_id,
@@ -142,9 +156,9 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
   const failedCount = campaignData?.failed_count || recipients.filter((r) => r.status === 'FAILED').length || 0;
   const totalCount = campaignData?.total_recipients || recipients.length || 0;
 
-  // Real Meta Total Charges calculation
+  // Real Total Charges calculation using active client rate
   const totalMetaCharges = recipients
-    .reduce((sum, r) => sum + getMessageRealCost(category, r.status).rate, 0)
+    .reduce((sum, r) => sum + getMessageRealCost(category, r.status, effectiveRates).rate, 0)
     .toFixed(2);
 
   // Export to Perfectly Aligned PDF Report
@@ -161,7 +175,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
 
     const rowsHtml = recipients
       .map((r, i) => {
-        const costInfo = getMessageRealCost(category, r.status);
+        const costInfo = getMessageRealCost(category, r.status, effectiveRates);
         const isDelivered = r.status === 'DELIVERED' || r.status === 'READ';
         const isFailed = r.status === 'FAILED';
         const badgeColor = isDelivered ? '#047857' : isFailed ? '#be123c' : '#0369a1';
@@ -484,7 +498,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
               ₹{totalMetaCharges}
             </p>
             <p className="text-[10px] text-slate-400 mt-0.5 font-medium">
-              Actual Less Aana Total Amount
+              Actual Deducted Amount
             </p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#075E54] flex items-center justify-center text-xs font-black">
@@ -561,7 +575,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
                     const isDelivered = r.status === 'DELIVERED' || r.status === 'READ';
                     const isFailed = r.status === 'FAILED';
                     const isSent = r.status === 'SENT';
-                    const costInfo = getMessageRealCost(category, r.status);
+                    const costInfo = getMessageRealCost(category, r.status, effectiveRates);
 
                     return (
                       <tr key={r.id || index} className="hover:bg-slate-50/70 transition-colors">
