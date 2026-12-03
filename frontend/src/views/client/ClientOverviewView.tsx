@@ -524,21 +524,21 @@ export const ClientOverviewView: React.FC<ClientOverviewViewProps> = ({ onNaviga
         <div className="lg:col-span-6 bg-white rounded-2xl border border-[#DCEFE4] p-5 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
           <style>{`
             @keyframes waDrawLine {
-              from { stroke-dashoffset: 1600; }
-              to { stroke-dashoffset: 0; }
+              0% { stroke-dashoffset: 1600; opacity: 0.35; }
+              100% { stroke-dashoffset: 0; opacity: 1; }
             }
             @keyframes waFadeArea {
-              from { opacity: 0; }
-              to { opacity: 1; }
+              0% { opacity: 0; transform: translateY(6px); }
+              100% { opacity: 1; transform: translateY(0); }
             }
             .wa-line-anim {
               stroke-dasharray: 1600;
               stroke-dashoffset: 1600;
-              animation: waDrawLine 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+              animation: waDrawLine 1.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
             }
             .wa-area-anim {
               opacity: 0;
-              animation: waFadeArea 0.75s ease-out 0.15s forwards;
+              animation: waFadeArea 1.6s cubic-bezier(0.16, 1, 0.3, 1) 0.2s forwards;
             }
           `}</style>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">

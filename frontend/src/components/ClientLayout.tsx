@@ -264,53 +264,35 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
           </div>
         </div>
 
-        {/* Navigation Items */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        {/* Navigation Items (Smooth thin scrollbar, clean spacing) */}
+        <div className="flex-1 overflow-y-auto scroll-smooth px-3 py-4 space-y-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-emerald-200/70 hover:[&::-webkit-scrollbar-thumb]:bg-emerald-300">
           {renderNavButtons()}
         </div>
 
-        {/* Upgrade to Pro Card */}
-        <div className="px-3 pb-3">
-          <div className="rounded-2xl bg-gradient-to-br from-[#E8F9EF] via-[#F5FBF7] to-[#E8F9EF] border border-[#DCEFE4] p-3.5 text-center space-y-2">
-            <div className="w-7 h-7 mx-auto rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-500">
-              <Crown className="w-4 h-4" />
+        {/* Upgrade to Pro Card — Shown ONLY when Wallet Balance is 0 */}
+        {creditBalance !== null && creditBalance <= 0 && (
+          <div className="px-3 pb-4 pt-2 border-t border-slate-100/80">
+            <div className="rounded-2xl bg-gradient-to-br from-[#E8F9EF] via-[#F5FBF7] to-[#E8F9EF] border border-[#DCEFE4] p-3.5 text-center space-y-2 shadow-2xs">
+              <div className="w-8 h-8 mx-auto rounded-xl bg-gradient-to-br from-[#16A765] to-[#25D366] flex items-center justify-center text-white shadow-xs">
+                <Crown className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-extrabold text-[#17211D]">Upgrade to Pro</p>
+                <p className="text-[10px] text-[#718078] leading-snug mt-0.5">
+                  Wallet balance is ₹0.00. Add credits to unlock broadcasts &amp; automation.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentTab('billing')}
+                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#16A765] to-[#25D366] hover:from-[#075E54] hover:to-[#16A765] text-white text-[11px] font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <span>Upgrade Now</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
             </div>
-            <div>
-              <p className="text-xs font-extrabold text-[#17211D]">Upgrade to Pro</p>
-              <p className="text-[10px] text-[#718078] leading-snug mt-0.5">
-                Unlock higher limits, more users and advanced automation.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCurrentTab('billing')}
-              className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#16A765] to-[#25D366] hover:from-[#075E54] hover:to-[#16A765] text-white text-[11px] font-bold shadow-xs transition-all flex items-center justify-center gap-1"
-            >
-              <span>Upgrade Now</span>
-              <ArrowRight className="w-3 h-3" />
-            </button>
           </div>
-        </div>
-
-        {/* Client User Footer */}
-        <div className="p-4 border-t border-slate-200/80 bg-slate-50/70">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-full bg-emerald-100 text-[#075E54] flex items-center justify-center font-black text-sm shrink-0">
-              {user?.full_name?.charAt(0)?.toUpperCase() || 'C'}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-slate-900 truncate">{user?.full_name || 'Client User'}</p>
-              <p className="text-[10px] text-slate-500 truncate">{user?.email}</p>
-            </div>
-            <button
-              onClick={logout}
-              title="Logout"
-              className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        )}
       </aside>
 
       {/* Main Content Area */}
