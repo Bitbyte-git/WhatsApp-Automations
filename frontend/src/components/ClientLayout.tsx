@@ -23,6 +23,9 @@ import {
   CheckCircle2,
   Building2,
   Key,
+  Bell,
+  Crown,
+  ArrowRight,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ConnectWhatsAppModal } from './ConnectWhatsAppModal';
@@ -41,6 +44,8 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
   const [servicesOpen, setServicesOpen] = useState(true);
   const [connectedAccount, setConnectedAccount] = useState<any>(null);
   const [creditBalance, setCreditBalance] = useState<number | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
 
   const fetchConnectedAccount = async () => {
     try {
@@ -78,6 +83,10 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
 
   useEffect(() => {
     fetchWalletBalance();
+    api.getNotifications().then((data) => {
+      if (Array.isArray(data)) setNotifications(data);
+      else if (data && data.results) setNotifications(data.results);
+    }).catch(() => {});
   }, [currentTab]);
 
   const clientName = user?.client_details?.name || 'My Business';
@@ -260,6 +269,29 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
           {renderNavButtons()}
         </div>
 
+        {/* Upgrade to Pro Card */}
+        <div className="px-3 pb-3">
+          <div className="rounded-2xl bg-gradient-to-br from-[#E8F9EF] via-[#F5FBF7] to-[#E8F9EF] border border-[#DCEFE4] p-3.5 text-center space-y-2">
+            <div className="w-7 h-7 mx-auto rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-500">
+              <Crown className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs font-extrabold text-[#17211D]">Upgrade to Pro</p>
+              <p className="text-[10px] text-[#718078] leading-snug mt-0.5">
+                Unlock higher limits, more users and advanced automation.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentTab('billing')}
+              className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#16A765] to-[#25D366] hover:from-[#075E54] hover:to-[#16A765] text-white text-[11px] font-bold shadow-xs transition-all flex items-center justify-center gap-1"
+            >
+              <span>Upgrade Now</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+
         {/* Client User Footer */}
         <div className="p-4 border-t border-slate-200/80 bg-slate-50/70">
           <div className="flex items-center space-x-3">
@@ -292,17 +324,7 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center space-x-2 text-xs">
-              <span className="font-bold text-slate-400 hidden sm:inline">{clientName}</span>
-              <span className="text-slate-300 hidden sm:inline">/</span>
-              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#075E54] font-bold">
-                {getPageTitle(currentTab)}
-              </span>
-              <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold border border-emerald-100">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#25D366] mr-1.5 animate-pulse" />
-                Cloud API Active
-              </span>
-            </div>
+            <span className="font-bold text-slate-700 text-xs hidden sm:inline">{clientName}</span>
           </div>
 
           <div className="flex items-center space-x-2.5">
@@ -363,6 +385,49 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
                 <span className="hidden sm:inline">Connect WhatsApp</span>
               </button>
             )}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotificationsOpen(!notificationsOpen)}
+                className="p-2 text-slate-500 hover:text-[#075E54] hover:bg-[#E8F9EF] rounded-xl relative transition-colors"
+                title="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {notifications.length > 0 && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#25D366] ring-2 ring-white" />
+                )}
+              </button>
+              {notificationsOpen && (
+                <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-[#DCEFE4] p-3 z-50">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <span className="font-bold text-xs text-[#17211D]">Notifications</span>
+                    <span className="text-[10px] text-[#718078]">{notifications.length}</span>
+                  </div>
+                  <div className="max-h-56 overflow-y-auto">
+                    {notifications.length === 0 ? (
+                      <p className="text-xs text-[#718078] p-4 text-center">No notifications yet.</p>
+                    ) : (
+                      notifications.map((n: any) => (
+                        <div key={n.id} className="px-2 py-2 border-b border-slate-50 text-xs">
+                          <p className="font-semibold text-[#17211D]">{n.title}</p>
+                          <p className="text-[#718078] mt-0.5">{n.message}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setCurrentTab('settings')}
+              title={user?.full_name || 'Profile Settings'}
+              className="w-8 h-8 rounded-full bg-[#E8F9EF] border border-[#DCEFE4] text-[#075E54] flex items-center justify-center font-black text-xs shrink-0 hover:border-[#25D366] transition-colors"
+            >
+              {user?.full_name?.charAt(0)?.toUpperCase() || 'C'}
+            </button>
+
             <button
               onClick={logout}
               className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition-colors"

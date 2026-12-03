@@ -360,7 +360,7 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Header Navbar */}
-        <header className="h-20 bg-white border-b border-slate-200/80 flex items-center justify-between px-4 sm:px-8 z-20 shrink-0">
+        <header className="h-16 bg-white border-b border-slate-200/80 flex items-center justify-between px-4 sm:px-8 z-20 shrink-0">
           <div className="flex items-center space-x-4">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -368,137 +368,10 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
             >
               <Menu className="w-5 h-5" />
             </button>
-
-            {/* Breadcrumb Navigation */}
-            <div className="flex items-center space-x-2 text-xs">
-              <span className="font-semibold text-slate-400">BitByte Platform</span>
-              <span className="text-slate-300">/</span>
-              <span className="font-bold text-[#075E54] capitalize bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100">
-                {currentTab.replace('-', ' ')}
-              </span>
-              <span className="hidden sm:inline-flex items-center space-x-1.5 text-[11px] text-emerald-700 bg-emerald-50/60 px-2 py-0.5 rounded-full border border-emerald-200/60">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Cloud API Engine Online</span>
-              </span>
-            </div>
           </div>
 
           {/* Right Header Icons */}
           <div className="flex items-center space-x-3 sm:space-x-4">
-            {/* Quick Jump Global Search */}
-            <div className="hidden md:flex items-center relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3" />
-              <input
-                type="text"
-                placeholder="Quick search pages or clients..."
-                value={searchQuery}
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && trimmedQuery) {
-                    if (matchedPages.length > 0) {
-                      setCurrentTab(matchedPages[0].id);
-                      setSearchQuery('');
-                    } else if (matchedClients.length > 0) {
-                      setCurrentTab('clients');
-                      setSearchQuery('');
-                    }
-                  } else if (e.key === 'Escape') {
-                    setSearchQuery('');
-                  }
-                }}
-                className="pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs w-52 focus:outline-none focus:w-72 focus:border-[#075E54] focus:bg-white transition-all"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-
-              {searchFocused && trimmedQuery && (
-                <div className="absolute top-full left-0 mt-1.5 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 max-h-80 overflow-y-auto">
-                  {matchedPages.length === 0 && matchedClients.length === 0 ? (
-                    <p className="px-3.5 py-2.5 text-xs text-slate-400">No matching pages or clients.</p>
-                  ) : (
-                    <>
-                      {matchedPages.length > 0 && (
-                        <div>
-                          <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Pages
-                          </p>
-                          {matchedPages.slice(0, 6).map((p) => (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onMouseDown={() => {
-                                setCurrentTab(p.id);
-                                setSearchQuery('');
-                              }}
-                              className="w-full text-left px-3.5 py-2 hover:bg-emerald-50 flex items-center justify-between text-xs"
-                            >
-                              <span className="font-semibold text-slate-800">{p.label}</span>
-                              <span className="text-[10px] text-emerald-700 font-medium">{p.hint}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {matchedClients.length > 0 && (
-                        <div className={matchedPages.length > 0 ? 'mt-1 pt-1 border-t border-slate-100' : ''}>
-                          <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Clients
-                          </p>
-                          {matchedClients.slice(0, 5).map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onMouseDown={() => {
-                                setCurrentTab('clients');
-                                setSearchQuery('');
-                              }}
-                              className="w-full text-left px-3.5 py-2 hover:bg-emerald-50 flex items-center justify-between text-xs"
-                            >
-                              <span className="font-semibold text-slate-800">{c.name}</span>
-                              <span className="text-[10px] text-slate-400 font-mono">#{c.id}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Superadmin Platform Indicator (No client impersonation switcher) */}
-            {user?.role === 'SUPERADMIN' && (
-              <span className="hidden sm:inline-flex items-center px-3 py-1 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700">
-                <Building className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
-                <span>BitByte Master Admin</span>
-              </span>
-            )}
-
-            {user?.role !== 'SUPERADMIN' && (
-              <span className="hidden sm:inline-flex items-center px-3 py-1 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700">
-                <Building className="w-3.5 h-3.5 mr-1.5 text-slate-400" />
-                {activeTenantName}
-              </span>
-            )}
-
-            {/* Connect WhatsApp Quick Action */}
-            <button
-              onClick={() => setConnectModalOpen(true)}
-              className="inline-flex items-center px-3 py-1.5 bg-[#25D366] hover:bg-[#1ebd5b] text-white rounded-xl text-xs font-bold shadow-sm transition-all shadow-emerald-500/20 active:scale-95"
-              title="Connect WhatsApp and sync real contacts"
-            >
-              <Smartphone className="w-3.5 h-3.5 mr-1.5" />
-              <span>Connect WhatsApp</span>
-            </button>
-
             {/* Notification Bell */}
             <div className="relative">
               <button

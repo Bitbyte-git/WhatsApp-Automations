@@ -86,13 +86,49 @@ class MessageUsageAnalyticsView(views.APIView):
 
         if time_range == 'today':
             start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            days = 1
+            buckets = [
+                (start_date, start_date + timedelta(days=1), start_date.strftime('%b %d'))
+            ]
         elif time_range == '30d':
-            start_date = now - timedelta(days=30)
-            days = 30
-        else: # default 7d
-            start_date = now - timedelta(days=7)
-            days = 7
+            start_date = (now - timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0)
+            buckets = [
+                (
+                    start_date + timedelta(days=i),
+                    start_date + timedelta(days=i + 1),
+                    (start_date + timedelta(days=i)).strftime('%b %d'),
+                )
+                for i in range(30)
+            ]
+        elif time_range == '90d':
+            start_date = (now - timedelta(days=90)).replace(hour=0, minute=0, second=0, microsecond=0)
+            buckets = [
+                (
+                    start_date + timedelta(days=i * 7),
+                    start_date + timedelta(days=(i + 1) * 7),
+                    (start_date + timedelta(days=i * 7)).strftime('%b %d'),
+                )
+                for i in range(13)
+            ]
+        elif time_range == '180d':
+            start_date = (now - timedelta(days=180)).replace(hour=0, minute=0, second=0, microsecond=0)
+            buckets = [
+                (
+                    start_date + timedelta(days=i * 30),
+                    start_date + timedelta(days=(i + 1) * 30),
+                    (start_date + timedelta(days=i * 30)).strftime('%b %Y'),
+                )
+                for i in range(6)
+            ]
+        else:  # default 7d
+            start_date = (now - timedelta(days=6)).replace(hour=0, minute=0, second=0, microsecond=0)
+            buckets = [
+                (
+                    start_date + timedelta(days=i),
+                    start_date + timedelta(days=i + 1),
+                    (start_date + timedelta(days=i)).strftime('%b %d'),
+                )
+                for i in range(7)
+            ]
 
         msg_qs = Message.objects.filter(created_at__gte=start_date)
         if not user.is_superadmin and user.client:
@@ -100,20 +136,16 @@ class MessageUsageAnalyticsView(views.APIView):
         elif user.is_superadmin and request.query_params.get('client_id'):
             msg_qs = msg_qs.filter(client_id=request.query_params.get('client_id'))
 
-        # Aggregate daily counts
+        # Aggregate bucket counts
         daily_series = []
-        for i in range(days):
-            day_start = (start_date + timedelta(days=i)).replace(hour=0, minute=0, second=0, microsecond=0)
-            day_end = day_start + timedelta(days=1)
-            day_label = day_start.strftime('%b %d')
-
-            day_msgs = msg_qs.filter(created_at__gte=day_start, created_at__lt=day_end)
-            sent = day_msgs.filter(direction='OUTBOUND', status__in=['SENT', 'DELIVERED', 'READ']).count()
-            delivered = day_msgs.filter(status__in=['DELIVERED', 'READ']).count()
-            failed = day_msgs.filter(status='FAILED').count()
+        for b_start, b_end, b_label in buckets:
+            bucket_msgs = msg_qs.filter(created_at__gte=b_start, created_at__lt=b_end)
+            sent = bucket_msgs.filter(direction='OUTBOUND', status__in=['SENT', 'DELIVERED', 'READ']).count()
+            delivered = bucket_msgs.filter(status__in=['DELIVERED', 'READ']).count()
+            failed = bucket_msgs.filter(status='FAILED').count()
 
             daily_series.append({
-                'date': day_label,
+                'date': b_label,
                 'sent': sent,
                 'delivered': delivered,
                 'failed': failed,
