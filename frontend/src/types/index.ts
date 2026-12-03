@@ -18,6 +18,13 @@ export interface User {
   date_joined: string;
 }
 
+export interface EffectiveRates {
+  MARKETING: string;
+  UTILITY: string;
+  SERVICE: string;
+  AUTHENTICATION: string;
+}
+
 export interface Client {
   id: number;
   name: string;
@@ -33,6 +40,11 @@ export interface Client {
   accounts_count?: number;
   users_count?: number;
   wallet_balance?: string | number;
+  marketing_rate?: string | null;
+  utility_rate?: string | null;
+  service_rate?: string | null;
+  authentication_rate?: string | null;
+  effective_rates?: EffectiveRates;
   created_at: string;
   updated_at: string;
 }
@@ -184,10 +196,11 @@ export interface KnowledgeDocument {
 export interface UsageRecord {
   id: number;
   client: number;
+  client_name?: string;
   whatsapp_account: number;
   category: string;
-  meta_cost: string;
-  platform_fee: string;
+  meta_cost?: string;
+  platform_fee?: string;
   tax_amount: string;
   total_cost: string;
   created_at: string;
@@ -202,6 +215,7 @@ export interface Wallet {
   low_balance_threshold: string;
   is_locked: boolean;
   is_low_balance?: boolean;
+  effective_rates?: EffectiveRates;
   updated_at: string;
 }
 

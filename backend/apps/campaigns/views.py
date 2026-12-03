@@ -137,33 +137,25 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 'error': f"Template '{campaign.template.name}' is currently {campaign.template.status}. Only Meta-approved templates can be broadcast in campaigns."
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        # Calculate required wallet balance with clean official Meta India rates
-        category = (campaign.template.category or 'MARKETING').upper()
-        if category == 'SERVICE':
-            # Meta Service Tier: First 1,000 conversations/month are Free (₹0.00).
-            # When monthly free tier exceeds 1,000 or paid mode applies, Meta standard service rate is ₹0.29.
-            now = timezone.now()
-            monthly_service_used = CampaignRecipient.objects.filter(
-                campaign__client=client,
-                campaign__template__category='SERVICE',
-                created_at__year=now.year,
-                created_at__month=now.month,
-                status__in=['SENT', 'DELIVERED']
-            ).count()
-            is_service_free = monthly_service_used < 1000
-            rate_per_msg = Decimal('0.00') if is_service_free else Decimal('0.29')
-        elif category in ['UTILITY', 'AUTHENTICATION']:
-            rate_per_msg = Decimal('0.12')
-        else:
-            rate_per_msg = Decimal('0.86')
-        required_funds = rate_per_msg * campaign.total_recipients
+        # Calculate required wallet balance using client selling price (while keeping Meta cost internal)
+        from apps.billing.services import get_rate_breakdown, require_positive_wallet, charge_client_usage
 
-        wallet, _ = Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
-        if wallet.balance < required_funds:
+        category = (campaign.template.category or 'MARKETING').upper()
+        is_exempt_from_billing = request.user.is_superadmin
+        rate_per_msg, _, _ = get_rate_breakdown(client, category)
+        required_funds = Decimal('0.00') if is_exempt_from_billing else (rate_per_msg * campaign.total_recipients)
+
+        ok, wallet, err_msg = require_positive_wallet(
+            client,
+            min_amount=required_funds if required_funds > 0 else Decimal('0.01'),
+            is_superadmin=is_exempt_from_billing,
+            action_label='launch a WhatsApp campaign',
+        )
+        if not ok:
             return Response({
-                'error': 'Insufficient wallet balance to broadcast campaign.',
+                'error': err_msg,
                 'required_funds': str(required_funds),
-                'wallet_balance': str(wallet.balance)
+                'wallet_balance': str(wallet.balance if wallet else '0.00'),
             }, status=status.HTTP_402_PAYMENT_REQUIRED)
 
         campaign.status = 'IN_PROGRESS'
@@ -206,31 +198,15 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 r.save(update_fields=['status', 'wamid', 'processed_at'])
                 sent += 1
 
-                # Deduct wallet
-                wallet.balance -= rate_per_msg
-                wallet.save(update_fields=['balance'])
-
-                WalletTransaction.objects.create(
-                    wallet=wallet,
+                # Deduct client selling rate while tracking internal Meta cost & Bit Byte profit
+                wallet = charge_client_usage(
                     client=client,
-                    transaction_type='DEBIT',
-                    amount=rate_per_msg,
-                    balance_after=wallet.balance,
                     category=category,
                     description=f"Campaign '{campaign.name}' broadcast to {r.contact.phone_number}",
                     reference_id=wamid or f"CAMP-{campaign.id}-{r.id}",
-                    status='SUCCESS'
-                )
-
-                UsageRecord.objects.create(
-                    client=client,
                     whatsapp_account=account,
-                    category=category,
-                    meta_cost=Decimal('0.7000') if category == 'MARKETING' else Decimal('0.3000'),
-                    platform_fee=Decimal('0.1000'),
-                    tax_amount=Decimal('0.0500'),
-                    total_cost=rate_per_msg
-                )
+                    is_exempt=is_exempt_from_billing,
+                ) or wallet
             else:
                 r.status = 'FAILED'
                 r.error_message = res.get('error', 'Failed to deliver')
@@ -409,35 +385,23 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 }, status=status.HTTP_400_BAD_REQUEST)
 
             # Platform Superadmin has direct unlimited gateway access
+            from apps.billing.services import get_rate_breakdown, require_positive_wallet
+
             is_exempt_from_billing = user.is_superadmin
-            
-            # Clean Official Meta WhatsApp Cloud API India (IN) Rates
-            if message_category == 'SERVICE':
-                # Meta Service Free Tier: First 1,000 monthly service messages are Free (₹0.00).
-                # After 1,000 monthly limit, standard Meta rate is ₹0.29/msg.
-                now = timezone.now()
-                monthly_service_used = CampaignRecipient.objects.filter(
-                    campaign__client=client,
-                    campaign__template_params__message_category='SERVICE',
-                    created_at__year=now.year,
-                    created_at__month=now.month,
-                    status__in=['SENT', 'DELIVERED']
-                ).count()
-                is_service_free = monthly_service_used < 1000
-                rate_per_msg = Decimal('0.00') if is_service_free else Decimal('0.29')
-            elif message_category in ['UTILITY', 'AUTHENTICATION']:
-                rate_per_msg = Decimal('0.12')
-            else:
-                rate_per_msg = Decimal('0.86')  # MARKETING
-                
+            rate_per_msg, _, _ = get_rate_breakdown(client, message_category)
             required_funds = Decimal('0.00') if is_exempt_from_billing else (rate_per_msg * len(recipients_list))
 
-            wallet, _ = Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
-            if not is_exempt_from_billing and wallet.balance < required_funds:
+            ok, wallet, err_msg = require_positive_wallet(
+                client,
+                min_amount=required_funds if required_funds > 0 else Decimal('0.01'),
+                is_superadmin=is_exempt_from_billing,
+                action_label='send WhatsApp messages',
+            )
+            if not ok:
                 return Response({
-                    'error': f'Insufficient wallet balance. Required: ₹{required_funds}, Available: ₹{wallet.balance}. Please recharge wallet.',
+                    'error': err_msg,
                     'required_funds': str(required_funds),
-                    'wallet_balance': str(wallet.balance)
+                    'wallet_balance': str(wallet.balance if wallet else '0.00'),
                 }, status=status.HTTP_402_PAYMENT_REQUIRED)
 
             # Format button labels
@@ -708,20 +672,16 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
                 if res and res.get('success'):
                     sent_count += 1
-                    if not is_exempt_from_billing:
-                        wallet.balance -= rate_per_msg
-                        wallet.save(update_fields=['balance'])
-                        WalletTransaction.objects.create(
-                            wallet=wallet,
-                            client=client,
-                            transaction_type='DEBIT',
-                            amount=rate_per_msg,
-                            balance_after=wallet.balance,
-                            category=message_category,
-                            description=f'{message_category} Broadcast: {campaign_name} to {cleaned_phone} (Meta Rate: ₹{rate_per_msg})',
-                            reference_id=res.get('wamid') or f'WA-{int(timezone.now().timestamp())}-{sent_count}',
-                            status='SUCCESS'
-                        )
+                    from apps.billing.services import charge_client_usage
+
+                    wallet = charge_client_usage(
+                        client=client,
+                        category=message_category,
+                        description=f'{message_category} Broadcast: {campaign_name} to {cleaned_phone} (Rate: ₹{rate_per_msg})',
+                        reference_id=res.get('wamid') or f'WA-{int(timezone.now().timestamp())}-{sent_count}',
+                        whatsapp_account=account,
+                        is_exempt=is_exempt_from_billing,
+                    ) or wallet
                 else:
                     failed_count += 1
 

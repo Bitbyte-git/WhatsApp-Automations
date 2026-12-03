@@ -25,6 +25,12 @@ class Client(TimeStampedModel):
     max_whatsapp_accounts = models.PositiveIntegerField(default=5)
     notes = models.TextField(blank=True)
 
+    # Optional per-client selling rates (INR). Null = use platform default (₹1.00 / ₹0.25 / ₹0.50 / ₹0.25).
+    marketing_rate = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    utility_rate = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    service_rate = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    authentication_rate = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+
     class Meta:
         ordering = ['-created_at']
         indexes = [

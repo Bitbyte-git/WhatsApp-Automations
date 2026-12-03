@@ -99,6 +99,21 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                 or WhatsAppAccount.objects.filter(client=user.client).first()
             )
 
+        if not target_client and account:
+            target_client = account.client
+
+        from apps.billing.services import require_positive_wallet
+        ok, wallet, err_msg = require_positive_wallet(
+            target_client,
+            is_superadmin=user.is_superadmin,
+            action_label='create WhatsApp templates',
+        )
+        if not ok:
+            return Response(
+                {'error': err_msg, 'wallet_balance': str(wallet.balance if wallet else '0.00')},
+                status=status.HTTP_402_PAYMENT_REQUIRED,
+            )
+
         if not account:
             return Response(
                 {'error': 'No connected WhatsApp Account found for this user.'},
@@ -176,6 +191,19 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         if not account:
             return Response({'error': 'No connected WhatsApp Account found.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        from apps.billing.services import get_rate_breakdown, require_positive_wallet, charge_client_usage
+        billing_client = request.user.client or template.client or account.client
+        otp_cat = template.category or 'AUTHENTICATION'
+        otp_rate, _, _ = get_rate_breakdown(billing_client, otp_cat)
+        ok, wallet, err_msg = require_positive_wallet(
+            billing_client,
+            min_amount=otp_rate,
+            is_superadmin=request.user.is_superadmin,
+            action_label='send OTP messages',
+        )
+        if not ok:
+            return Response({'error': err_msg, 'wallet_balance': str(wallet.balance if wallet else '0.00')}, status=status.HTTP_402_PAYMENT_REQUIRED)
+
         meta_client = MetaCloudAPIClient(
             phone_number_id=account.phone_number_id,
             access_token=account.access_token,
@@ -198,6 +226,15 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             )
         if not res.get('success'):
             return Response({'error': res.get('error', 'Failed to send OTP via Meta.')}, status=status.HTTP_400_BAD_REQUEST)
+
+        charge_client_usage(
+            client=billing_client,
+            category=otp_cat,
+            description=f"OTP ({template.name}) sent to +{digits}",
+            reference_id=res.get('wamid', ''),
+            whatsapp_account=account,
+            is_exempt=request.user.is_superadmin,
+        )
 
         return Response({
             'success': True,
@@ -277,6 +314,23 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        from apps.billing.services import get_rate_breakdown, require_positive_wallet, charge_client_usage
+        billing_client = (client_key_obj.client if client_key_obj else None) or (user.client if user else None) or template.client
+        is_exempt_otp = bool(user and user.is_superadmin and not client_key_obj)
+        otp_cat = template.category or 'AUTHENTICATION'
+        otp_rate, _, _ = get_rate_breakdown(billing_client, otp_cat)
+        ok, wallet, err_msg = require_positive_wallet(
+            billing_client,
+            min_amount=otp_rate,
+            is_superadmin=is_exempt_otp,
+            action_label='send OTP API messages',
+        )
+        if not ok:
+            return Response(
+                {'error': err_msg, 'wallet_balance': str(wallet.balance if wallet else '0.00')},
+                status=status.HTTP_402_PAYMENT_REQUIRED,
+            )
+
         meta_client = MetaCloudAPIClient(
             phone_number_id=account.phone_number_id,
             access_token=account.access_token,
@@ -293,6 +347,15 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                 {'error': res.get('error', 'Failed to dispatch OTP via Meta.')},
                 status=status.HTTP_400_BAD_REQUEST
             )
+
+        charge_client_usage(
+            client=billing_client,
+            category=otp_cat,
+            description=f"API OTP ({template.name}) sent to +{digits}",
+            reference_id=res.get('wamid', ''),
+            whatsapp_account=account,
+            is_exempt=is_exempt_otp,
+        )
 
         return Response({
             'success': True,

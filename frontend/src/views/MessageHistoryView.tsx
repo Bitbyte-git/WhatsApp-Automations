@@ -14,16 +14,34 @@ export const MessageHistoryView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null);
+  const [effectiveRates, setEffectiveRates] = useState({
+    MARKETING: 1.0,
+    UTILITY: 0.25,
+    SERVICE: 0.5,
+    AUTHENTICATION: 0.25,
+  });
 
   const loadHistory = async () => {
     setLoading(true);
     try {
       const params = user?.role === 'SUPERADMIN' && activeTenantId ? `client_id=${activeTenantId}` : '';
-      const res = await api.getCampaigns(params);
+      const [res, wallRes] = await Promise.all([
+        api.getCampaigns(params),
+        api.getWallet(params).catch(() => null),
+      ]);
       if (res && res.results) {
         setCampaigns(res.results);
       } else if (Array.isArray(res)) {
         setCampaigns(res);
+      }
+      const r = wallRes?.effective_rates || wallRes?.default_rates;
+      if (r) {
+        setEffectiveRates({
+          MARKETING: parseFloat(r.MARKETING || '1.00'),
+          UTILITY: parseFloat(r.UTILITY || '0.25'),
+          SERVICE: parseFloat(r.SERVICE || '0.50'),
+          AUTHENTICATION: parseFloat(r.AUTHENTICATION || '0.25'),
+        });
       }
     } catch {
       // Ignore transient errors
@@ -64,18 +82,18 @@ export const MessageHistoryView: React.FC = () => {
       nameLower.includes('service reply') ||
       nameLower.includes('support reply');
     if (isService) {
-      return { label: 'Service (24h)', unitRate: 0, isFree: true };
+      return { label: 'Service (24h)', unitRate: effectiveRates.SERVICE, isFree: false };
     }
     if (
       cat === 'UTILITY' ||
       (!paramCat && (tplName === 'bitbyte_utility_update' || nameLower.includes('utility') || nameLower.includes('payment') || nameLower.includes('order')))
     ) {
-      return { label: 'Utility', unitRate: 0.12, isFree: false };
+      return { label: 'Utility', unitRate: effectiveRates.UTILITY, isFree: false };
     }
     if (cat === 'AUTHENTICATION' || nameLower.includes('otp') || nameLower.includes('auth')) {
-      return { label: 'Auth / OTP', unitRate: 0.12, isFree: false };
+      return { label: 'Auth / OTP', unitRate: effectiveRates.AUTHENTICATION, isFree: false };
     }
-    return { label: 'Marketing', unitRate: 0.86, isFree: false };
+    return { label: 'Marketing', unitRate: effectiveRates.MARKETING, isFree: false };
   };
 
   if (selectedCampaignId) {
@@ -196,7 +214,7 @@ export const MessageHistoryView: React.FC = () => {
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4">Delivered</th>
                     <th className="py-3 px-4">Failed</th>
-                    <th className="py-3 px-4">Meta Rate / Cost</th>
+                    <th className="py-3 px-4">Rate / Cost</th>
                     <th className="py-3 px-4">Date</th>
                   </tr>
                 </thead>

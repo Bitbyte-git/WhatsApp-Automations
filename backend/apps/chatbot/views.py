@@ -113,8 +113,23 @@ class ChatbotConfigViewSet(viewsets.ModelViewSet):
 
         from apps.whatsapp.meta_client import MetaCloudAPIClient
         from apps.whatsapp.models import WhatsAppAccount
+        from apps.billing.services import get_rate_breakdown, require_positive_wallet, charge_client_usage
+
         gateway_res = None
         if dispatch_to_phone and phone_number:
+            svc_rate, _, _ = get_rate_breakdown(client, 'SERVICE')
+            ok, wallet, err_msg = require_positive_wallet(
+                client,
+                min_amount=svc_rate,
+                is_superadmin=request.user.is_superadmin,
+                action_label='send WhatsApp chatbot test messages',
+            )
+            if not ok:
+                return Response(
+                    {'success': False, 'error': err_msg, 'wallet_balance': str(wallet.balance if wallet else '0.00')},
+                    status=status.HTTP_402_PAYMENT_REQUIRED,
+                )
+
             account = (
                 WhatsAppAccount.objects.filter(client=client, connection_status='CONNECTED').first()
                 or WhatsAppAccount.objects.filter(phone_number__contains='99444').first()
@@ -130,6 +145,15 @@ class ChatbotConfigViewSet(viewsets.ModelViewSet):
                     clean_phone = ''.join(c for c in str(phone_number) if c.isdigit())
                     target_phone = ('91' + clean_phone) if len(clean_phone) == 10 else clean_phone
                     gateway_res = meta.send_text_message(to_phone_number=target_phone, text_content=reply_text)
+                    if gateway_res and gateway_res.get('success'):
+                        charge_client_usage(
+                            client=client,
+                            category='SERVICE',
+                            description=f"Chatbot reply sent to +{target_phone}",
+                            reference_id=gateway_res.get('wamid', ''),
+                            whatsapp_account=account,
+                            is_exempt=request.user.is_superadmin,
+                        )
 
         return Response({
             'success': True,

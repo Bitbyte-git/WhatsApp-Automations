@@ -143,6 +143,19 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
             return Response({'success': True, 'profile': profile_data, 'account_id': account.id})
 
         elif request.method == 'POST':
+            from apps.billing.services import require_positive_wallet
+
+            ok, wallet, err_msg = require_positive_wallet(
+                account.client,
+                is_superadmin=request.user.is_superadmin,
+                action_label='update your WhatsApp Business Profile',
+            )
+            if not ok:
+                return Response(
+                    {'success': False, 'error': err_msg, 'wallet_balance': str(wallet.balance if wallet else '0.00')},
+                    status=status.HTTP_402_PAYMENT_REQUIRED,
+                )
+
             data = request.data
             about = data.get('about')
             address = data.get('address')
@@ -279,6 +292,18 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
         account = self._resolve_account_for_user(request)
         if not account:
             return Response({'success': False, 'error': 'Account not found. Please provide valid account_id or phone_number.'}, status=status.HTTP_404_NOT_FOUND)
+
+        from apps.billing.services import require_positive_wallet
+        ok, wallet, err_msg = require_positive_wallet(
+            account.client,
+            is_superadmin=request.user.is_superadmin,
+            action_label='request a display name update',
+        )
+        if not ok:
+            return Response(
+                {'success': False, 'error': err_msg, 'wallet_balance': str(wallet.balance if wallet else '0.00')},
+                status=status.HTTP_402_PAYMENT_REQUIRED,
+            )
 
         if not account.phone_number_id or not str(account.phone_number_id).strip():
             return Response({'success': False, 'error': f'Meta Phone Number ID is missing for account {account.phone_number}.'}, status=status.HTTP_400_BAD_REQUEST)

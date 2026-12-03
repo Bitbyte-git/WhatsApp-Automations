@@ -61,6 +61,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   const [sending, setSending] = useState(false);
   const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null);
   const [walletBalance, setWalletBalance] = useState<string>('0.00');
+  const [effectiveRates, setEffectiveRates] = useState({
+    MARKETING: '1.00',
+    UTILITY: '0.25',
+    SERVICE: '0.50',
+    AUTHENTICATION: '0.25',
+  });
   const [dispatchPopup, setDispatchPopup] = useState<{
     isOpen: boolean;
     isSuccess: boolean | 'loading';
@@ -129,6 +135,11 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       setContacts(contRes?.results || (Array.isArray(contRes) ? contRes : []));
       if (wallRes?.balance !== undefined) {
         setWalletBalance(String(wallRes.balance));
+      }
+      if (wallRes?.effective_rates) {
+        setEffectiveRates(wallRes.effective_rates);
+      } else if (wallRes?.default_rates) {
+        setEffectiveRates(wallRes.default_rates);
       }
       if (!preserveEmptyImages) {
         setMarketingImages(imgRes?.results || []);
@@ -364,6 +375,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         if (res.wallet_balance !== undefined) {
           setWalletBalance(res.wallet_balance);
         }
+        window.dispatchEvent(new Event('bitbyte-wallet-updated'));
 
         // Reset all composer form fields & template variables completely
         setCampaignTitle('');
@@ -437,7 +449,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
               message: failReason,
               category: serviceType,
               errorTip: failReason.includes('131049')
-                ? 'Meta anti-spam pacing blocked this marketing promotional message. Switch to ⚡ Utility Notification (₹0.12) which has 100% guaranteed delivery.'
+                ? `Meta anti-spam pacing blocked this marketing promotional message. Switch to ⚡ Utility Notification (₹${parseFloat(effectiveRates.UTILITY).toFixed(2)}) which has 100% guaranteed delivery.`
                 : undefined,
             });
           } else {
@@ -576,10 +588,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             {serviceType === 'UTILITY'
-              ? 'Dispatch instant transactional alerts, invoices, order confirmations, and delivery updates (Meta rate: ₹0.12/msg).'
+              ? `Dispatch instant transactional alerts, invoices, order confirmations, and delivery updates (₹${parseFloat(effectiveRates.UTILITY).toFixed(2)}/msg).`
               : serviceType === 'SERVICE'
-              ? 'Handle 24-hour customer support replies and user-initiated inquiries (Meta rate: ₹0.00 first 1,000 monthly / then ₹0.29).'
-              : 'Broadcast high-converting promotional offers, festival sales, and product announcements with posters and CTA buttons (Meta rate: ₹0.86/msg).'}
+              ? `Handle 24-hour customer support replies and user-initiated inquiries (₹${parseFloat(effectiveRates.SERVICE).toFixed(2)}/msg).`
+              : `Broadcast high-converting promotional offers, festival sales, and product announcements with posters and CTA buttons (₹${parseFloat(effectiveRates.MARKETING).toFixed(2)}/msg).`}
           </p>
 
           {/* Category Switcher Tabs */}
@@ -595,7 +607,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             >
               <span>📢 Marketing Broadcast</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${serviceType === 'MARKETING' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                ₹0.86
+                ₹{parseFloat(effectiveRates.MARKETING).toFixed(2)}
               </span>
             </button>
 
@@ -610,7 +622,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             >
               <span>⚡ Utility Notification</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${serviceType === 'UTILITY' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                ₹0.12
+                ₹{parseFloat(effectiveRates.UTILITY).toFixed(2)}
               </span>
             </button>
 
@@ -625,7 +637,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             >
               <span>💬 Customer Service</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${serviceType === 'SERVICE' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                ₹0.00 Free
+                ₹{parseFloat(effectiveRates.SERVICE).toFixed(2)}
               </span>
             </button>
           </div>
@@ -634,7 +646,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
           {serviceType === 'UTILITY' && (
             <div className="mt-2.5 p-2.5 bg-blue-50 border border-blue-200/80 rounded-xl text-[11px] text-blue-900 flex items-start gap-2">
               <span className="font-extrabold shrink-0 text-blue-700">⚡ Instant Delivery:</span>
-              <span>Utility category messages (orders, confirmations, receipts, ticket updates) at official Meta rate: ₹0.12/msg.</span>
+              <span>Utility category messages (orders, confirmations, receipts, ticket updates) at ₹{parseFloat(effectiveRates.UTILITY).toFixed(2)}/msg.</span>
             </div>
           )}
         </div>
@@ -1534,7 +1546,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
               }}
               className="w-full py-2.5 font-bold text-xs rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
             >
-              <span>⚡ Switch to Utility Notification (₹0.12)</span>
+              <span>⚡ Switch to Utility Notification (₹{parseFloat(effectiveRates.UTILITY).toFixed(2)})</span>
             </button>
           )}
 

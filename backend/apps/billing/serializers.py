@@ -1,18 +1,24 @@
+from decimal import Decimal
 from rest_framework import serializers
 from apps.billing.models import Wallet, WalletTransaction, UsageRecord, Invoice
 
 class WalletSerializer(serializers.ModelSerializer):
     client_name = serializers.CharField(source='client.name', read_only=True)
     is_low_balance = serializers.BooleanField(read_only=True)
+    effective_rates = serializers.SerializerMethodField()
 
     class Meta:
         model = Wallet
         fields = [
             'id', 'client', 'client_name', 'balance',
             'currency', 'low_balance_threshold', 'is_locked',
-            'is_low_balance', 'updated_at'
+            'is_low_balance', 'effective_rates', 'updated_at'
         ]
-        read_only_fields = ['id', 'updated_at', 'is_low_balance']
+        read_only_fields = ['id', 'updated_at', 'is_low_balance', 'effective_rates']
+
+    def get_effective_rates(self, obj):
+        from apps.billing.services import get_client_effective_rates
+        return get_client_effective_rates(obj.client)
 
 
 class WalletTransactionSerializer(serializers.ModelSerializer):
@@ -43,6 +49,15 @@ class UsageRecordSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'created_at']
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        req = self.context.get('request')
+        if not req or not getattr(req.user, 'is_superadmin', False):
+            # Never expose internal Meta base cost or Bit Byte profit margin to clients
+            data.pop('meta_cost', None)
+            data.pop('platform_fee', None)
+        return data
+
 
 class InvoiceSerializer(serializers.ModelSerializer):
     client_name = serializers.CharField(source='client.name', read_only=True)
@@ -59,7 +74,15 @@ class InvoiceSerializer(serializers.ModelSerializer):
 
 
 class RechargeWalletSerializer(serializers.Serializer):
-    amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=10.00)
-    payment_method = serializers.CharField(max_length=50, default='UPI')
+    amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=1.00)
+    payment_method = serializers.CharField(max_length=50, default='ADMIN_CREDIT')
     reference_id = serializers.CharField(max_length=100, required=False, allow_blank=True)
     client_id = serializers.IntegerField(required=False)
+    gst_percentage = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        required=False,
+        default=Decimal('0.00'),
+        min_value=0,
+        max_value=100,
+    )

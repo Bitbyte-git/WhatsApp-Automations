@@ -356,7 +356,22 @@ class MetaWhatsAppWebhookView(views.APIView):
                         menu_items = flow.get('menu_items') or []
                         action_buttons = flow.get('action_buttons') or []
 
-                        if meta_client.is_configured:
+                        from apps.billing.services import (
+                            get_rate_breakdown,
+                            is_admin_platform_client,
+                            require_positive_wallet,
+                            charge_client_usage,
+                        )
+                        bot_exempt = is_admin_platform_client(client)
+                        bot_rate, _, _ = get_rate_breakdown(client, 'SERVICE')
+                        bot_allowed, _, _ = require_positive_wallet(
+                            client,
+                            min_amount=bot_rate,
+                            is_superadmin=bot_exempt,
+                            action_label='send automated chatbot replies',
+                        )
+
+                        if meta_client.is_configured and bot_allowed:
                             greeting_name = sender_name or 'there'
 
                             # 1. Interactive Menu Flow (Configured by Admin/Client in Dashboard)
@@ -472,7 +487,7 @@ class MetaWhatsAppWebhookView(views.APIView):
                                     bot_res = meta_client.send_text_message(to_phone_number=from_phone, text_content=bot_sent_text)
 
                         if bot_res and bot_res.get('success') and bot_sent_text:
-                            Message.objects.create(
+                            bot_msg = Message.objects.create(
                                 conversation=conv,
                                 client=client,
                                 whatsapp_account=account,
@@ -483,6 +498,15 @@ class MetaWhatsAppWebhookView(views.APIView):
                                 content=bot_sent_text,
                                 status='SENT',
                                 sent_at=now
+                            )
+                            charge_client_usage(
+                                client=client,
+                                category='SERVICE',
+                                description=f"Automated chatbot reply to {from_phone}",
+                                reference_id=bot_res.get('wamid') or f"BOT-{bot_msg.id}",
+                                whatsapp_account=account,
+                                message=bot_msg,
+                                is_exempt=bot_exempt,
                             )
                             if flow_enabled:
                                 _schedule_inactivity_timer(

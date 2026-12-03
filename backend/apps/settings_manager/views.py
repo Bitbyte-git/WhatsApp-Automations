@@ -26,9 +26,14 @@ class PlatformSettingsView(views.APIView):
             ('META_EMBEDDED_CONFIG_ID', '', 'Meta Embedded Signup Configuration ID (Facebook Login for Business)', False),
             ('META_VERIFY_TOKEN', 'bitbyte_whatsapp_webhook_token_secure', 'Webhook handshake verification token', False),
             ('META_GRAPH_VERSION', 'v21.0', 'Meta Graph API Version', False),
-            ('DEFAULT_MARKETING_RATE', '0.85', 'Rate per marketing message (INR)', False),
-            ('DEFAULT_UTILITY_RATE', '0.40', 'Rate per utility message (INR)', False),
-            ('DEFAULT_SERVICE_RATE', '0.40', 'Rate per service conversation (INR)', False),
+            ('DEFAULT_MARKETING_RATE', '1.00', 'Default client rate per marketing message (INR)', False),
+            ('DEFAULT_UTILITY_RATE', '0.25', 'Default client rate per utility message (INR)', False),
+            ('DEFAULT_SERVICE_RATE', '0.50', 'Default client rate per service conversation (INR)', False),
+            ('DEFAULT_AUTHENTICATION_RATE', '0.25', 'Default client rate per authentication message (INR)', False),
+            ('META_COST_MARKETING', '0.86', 'Internal Meta base cost per marketing message (INR)', True),
+            ('META_COST_UTILITY', '0.12', 'Internal Meta base cost per utility message (INR)', True),
+            ('META_COST_SERVICE', '0.45', 'Internal Meta base cost per service conversation (INR)', True),
+            ('META_COST_AUTHENTICATION', '0.12', 'Internal Meta base cost per authentication message (INR)', True),
         ]
 
         for k, v, desc, sec in defaults:
@@ -37,7 +42,10 @@ class PlatformSettingsView(views.APIView):
                 defaults={'value': v, 'description': desc, 'is_secret': sec}
             )
 
-        serialized = PlatformSettingSerializer(PlatformSetting.objects.all(), many=True).data
+        qs = PlatformSetting.objects.all()
+        if not getattr(user, 'is_superadmin', False):
+            qs = qs.filter(is_secret=False)
+        serialized = PlatformSettingSerializer(qs, many=True).data
         return Response(serialized)
 
     def post(self, request):

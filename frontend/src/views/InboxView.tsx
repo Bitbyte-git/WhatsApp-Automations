@@ -210,6 +210,7 @@ export const InboxView: React.FC = () => {
         setTemplateModalOpen(false);
         setToast({ type: 'success', text: `Template "${tmpl.name}" sent! 24h customer window re-opened.` });
         loadConversations(true);
+        window.dispatchEvent(new Event('bitbyte-wallet-updated'));
       } else {
         setToast({ type: 'error', text: res.error || 'Failed to dispatch template.' });
       }
@@ -238,6 +239,7 @@ export const InboxView: React.FC = () => {
         setMessages((prev) => [...prev, res.message]);
         setReplyText('');
         loadConversations(true);
+        window.dispatchEvent(new Event('bitbyte-wallet-updated'));
       } else {
         setToast({ type: 'error', text: res.error || 'Failed to send message via Meta Cloud API.' });
       }
@@ -280,6 +282,7 @@ export const InboxView: React.FC = () => {
         setNewChatMessage('');
         setToast({ type: 'success', text: `Chat started successfully with ${cleanPhone}!` });
         await loadConversations();
+        window.dispatchEvent(new Event('bitbyte-wallet-updated'));
       } else {
         setToast({
           type: 'error',

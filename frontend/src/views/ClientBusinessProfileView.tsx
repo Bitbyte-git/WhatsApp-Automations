@@ -31,6 +31,8 @@ export const ClientBusinessProfileView: React.FC = () => {
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const isCreditLocked = user?.role !== 'SUPERADMIN' && walletBalance !== null && walletBalance <= 0;
 
   const clientName = user?.client_details?.name || 'My Business';
 
@@ -136,6 +138,9 @@ export const ClientBusinessProfileView: React.FC = () => {
       }
     } catch {}
     loadClientAccountAndProfile();
+    api.getWallet().then((w) => {
+      if (w && w.balance !== undefined) setWalletBalance(parseFloat(String(w.balance)));
+    }).catch(() => {});
   }, [user]);
 
   // Handle Photo File Pick
@@ -391,6 +396,16 @@ export const ClientBusinessProfileView: React.FC = () => {
         </div>
       </div>
 
+      {/* Credit Lock Banner */}
+      {isCreditLocked && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-900 flex items-center gap-2.5 font-medium">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>
+            <strong>Credit Balance Empty (₹0.00):</strong> Business Profile updates are locked until credits are added. Contact <strong>Bit Byte Technologies Admin</strong> (+91 99444 95366).
+          </span>
+        </div>
+      )}
+
       {/* 2-Column Responsive Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Editor Form */}
@@ -633,7 +648,7 @@ export const ClientBusinessProfileView: React.FC = () => {
             </span>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || isCreditLocked}
               className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-sm transition-all disabled:opacity-50"
             >
               {saving ? (

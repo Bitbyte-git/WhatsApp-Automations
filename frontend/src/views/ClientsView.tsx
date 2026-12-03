@@ -42,12 +42,17 @@ export const ClientsView: React.FC = () => {
   const [address, setAddress] = useState('');
   const [website, setWebsite] = useState('');
   const [notes, setNotes] = useState('');
+  const [marketingRate, setMarketingRate] = useState('');
+  const [utilityRate, setUtilityRate] = useState('');
+  const [serviceRate, setServiceRate] = useState('');
+  const [authRate, setAuthRate] = useState('');
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState('');
 
   // Quick Wallet Top-Up State
   const [rechargeClient, setRechargeClient] = useState<Client | null>(null);
   const [rechargeAmount, setRechargeAmount] = useState('500');
+  const [rechargeGst, setRechargeGst] = useState('0');
   const [rechargeRef, setRechargeRef] = useState('');
   const [recharging, setRecharging] = useState(false);
   const [rechargeError, setRechargeError] = useState('');
@@ -92,12 +97,14 @@ export const ClientsView: React.FC = () => {
       await api.rechargeWallet({
         client_id: rechargeClient.id,
         amount: amt,
+        gst_percentage: parseFloat(rechargeGst || '0') || 0,
         payment_method: 'ADMIN_CREDIT',
         reference_id: rechargeRef.trim() || undefined,
       });
       setSuccessMsg(`Added ₹${amt.toFixed(2)} to "${rechargeClient.name}" wallet.`);
       setRechargeClient(null);
       loadClients();
+      window.dispatchEvent(new Event('bitbyte-wallet-updated'));
     } catch (err: any) {
       setRechargeError(err.message || 'Failed to recharge client wallet.');
     } finally {
@@ -120,6 +127,10 @@ export const ClientsView: React.FC = () => {
       setAddress(client.address || '');
       setWebsite(client.website || '');
       setNotes(client.notes || '');
+      setMarketingRate(client.marketing_rate ? parseFloat(String(client.marketing_rate)).toFixed(2) : '');
+      setUtilityRate(client.utility_rate ? parseFloat(String(client.utility_rate)).toFixed(2) : '');
+      setServiceRate(client.service_rate ? parseFloat(String(client.service_rate)).toFixed(2) : '');
+      setAuthRate(client.authentication_rate ? parseFloat(String(client.authentication_rate)).toFixed(2) : '');
     } else {
       setEditingClient(null);
       setName('');
@@ -131,6 +142,10 @@ export const ClientsView: React.FC = () => {
       setAddress('');
       setWebsite('');
       setNotes('');
+      setMarketingRate('');
+      setUtilityRate('');
+      setServiceRate('');
+      setAuthRate('');
     }
     setModalOpen(true);
   };
@@ -160,6 +175,10 @@ export const ClientsView: React.FC = () => {
         address: address.trim(),
         website: website.trim(),
         notes: notes.trim(),
+        marketing_rate: marketingRate.trim() ? parseFloat(marketingRate) : null,
+        utility_rate: utilityRate.trim() ? parseFloat(utilityRate) : null,
+        service_rate: serviceRate.trim() ? parseFloat(serviceRate) : null,
+        authentication_rate: authRate.trim() ? parseFloat(authRate) : null,
       };
 
       if (editingClient) {
@@ -291,6 +310,11 @@ export const ClientsView: React.FC = () => {
                           <Users className="w-2.5 h-2.5" />
                           {(c as any).users_count ?? 0} login
                         </span>
+                        {c.effective_rates && (
+                          <span className="text-[10px] text-slate-500 font-medium">
+                            M:₹{c.effective_rates.MARKETING} · U:₹{c.effective_rates.UTILITY} · S:₹{c.effective_rates.SERVICE}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
@@ -314,6 +338,7 @@ export const ClientsView: React.FC = () => {
                           onClick={() => {
                             setRechargeClient(c);
                             setRechargeAmount('500');
+                            setRechargeGst('0');
                             setRechargeRef('');
                             setRechargeError('');
                           }}
@@ -510,6 +535,72 @@ export const ClientsView: React.FC = () => {
             />
           </div>
 
+          {/* Per-Client Message Selling Rates (Dropdown Selection) */}
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div>
+              <p className="font-bold text-gray-800 uppercase tracking-wider text-[11px]">
+                Client Message Rates ₹ (Dropdown)
+              </p>
+              <p className="text-[10px] text-gray-500">
+                Choose a specific rate for this client or keep Admin Default (Marketing ₹1.00, Utility ₹0.25, Service ₹0.50).
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">Marketing ₹</label>
+                <select
+                  value={marketingRate}
+                  onChange={(e) => setMarketingRate(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  <option value="">Admin Default</option>
+                  <option value="0.90">₹0.90</option>
+                  <option value="1.00">₹1.00</option>
+                  <option value="1.15">₹1.15</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">Utility ₹</label>
+                <select
+                  value={utilityRate}
+                  onChange={(e) => setUtilityRate(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  <option value="">Admin Default</option>
+                  <option value="0.16">₹0.16</option>
+                  <option value="0.25">₹0.25</option>
+                  <option value="0.30">₹0.30</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">Service ₹</label>
+                <select
+                  value={serviceRate}
+                  onChange={(e) => setServiceRate(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  <option value="">Admin Default</option>
+                  <option value="0.46">₹0.46</option>
+                  <option value="0.50">₹0.50</option>
+                  <option value="0.60">₹0.60</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">Auth / OTP ₹</label>
+                <select
+                  value={authRate}
+                  onChange={(e) => setAuthRate(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  <option value="">Admin Default</option>
+                  <option value="0.16">₹0.16</option>
+                  <option value="0.25">₹0.25</option>
+                  <option value="0.30">₹0.30</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
           <div className="pt-3 flex justify-end space-x-2">
             <button
               type="button"
@@ -572,6 +663,44 @@ export const ClientsView: React.FC = () => {
                 </button>
               ))}
             </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">
+              GST % (Optional)
+            </label>
+            <div className="flex items-center gap-2">
+              <select
+                value={['0', '5', '12', '18'].includes(rechargeGst) ? rechargeGst : 'custom'}
+                onChange={(e) => {
+                  if (e.target.value !== 'custom') setRechargeGst(e.target.value);
+                }}
+                className="flex-1 px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 bg-white font-semibold"
+              >
+                <option value="0">0% (No GST)</option>
+                <option value="5">5% GST</option>
+                <option value="12">12% GST</option>
+                <option value="18">18% GST</option>
+                <option value="custom">Custom %</option>
+              </select>
+              <div className="relative w-20">
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={rechargeGst}
+                  onChange={(e) => setRechargeGst(e.target.value)}
+                  className="w-full pl-2 pr-5 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 font-bold text-right"
+                />
+                <span className="absolute right-2 top-2 text-gray-400 font-bold">%</span>
+              </div>
+            </div>
+            {(parseFloat(rechargeGst || '0') || 0) > 0 && (
+              <p className="text-[11px] text-emerald-800 font-semibold mt-1.5 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                Credit ₹{(parseFloat(rechargeAmount || '0') || 0).toFixed(2)} + {rechargeGst}% GST = ₹
+                {((parseFloat(rechargeAmount || '0') || 0) * (1 + (parseFloat(rechargeGst || '0') || 0) / 100)).toFixed(2)}
+              </p>
+            )}
           </div>
           <div>
             <label className="block font-semibold text-gray-700 uppercase tracking-wider mb-1">

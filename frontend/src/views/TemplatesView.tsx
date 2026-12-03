@@ -193,6 +193,8 @@ export const TemplatesView: React.FC = () => {
   const [accountId, setAccountId] = useState('');
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState('');
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const isCreditLocked = user?.role !== 'SUPERADMIN' && walletBalance !== null && walletBalance <= 0;
 
   const loadData = async () => {
     setLoading(true);
@@ -202,10 +204,14 @@ export const TemplatesView: React.FC = () => {
       if (search) params.append('search', search);
       if (categoryFilter) params.append('category', categoryFilter);
 
-      const [tmplRes, accRes] = await Promise.all([
+      const [tmplRes, accRes, wallRes] = await Promise.all([
         api.getTemplates(params.toString()),
         api.getWhatsAppAccounts(activeTenantId ? `client_id=${activeTenantId}` : ''),
+        api.getWallet(activeTenantId ? `client_id=${activeTenantId}` : '').catch(() => null),
       ]);
+      if (wallRes && wallRes.balance !== undefined) {
+        setWalletBalance(parseFloat(String(wallRes.balance)));
+      }
       setTemplates(tmplRes.results || []);
       const accList: any[] = accRes.results || [];
       setAccounts(accList);
@@ -409,12 +415,23 @@ export const TemplatesView: React.FC = () => {
                 setTemplateSubType('DEFAULT');
                 setViewMode('CREATE');
               }}
-              className="inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-sm transition-colors"
+              disabled={isCreditLocked}
+              title={isCreditLocked ? 'Insufficient wallet credits. Contact Bit Byte Admin to top up.' : undefined}
+              className="inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Plus className="w-4 h-4 mr-1.5" />
               Create Template
             </button>
           </div>
+        </div>
+      )}
+
+      {isCreditLocked && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-900 flex items-center gap-2.5 font-medium">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>
+            <strong>Credit Balance Empty (₹0.00):</strong> Template creation is locked. Please contact <strong>Bit Byte Technologies Admin</strong> (+91 99444 95366) to add credits.
+          </span>
         </div>
       )}
 
@@ -1259,7 +1276,7 @@ export const TemplatesView: React.FC = () => {
                   </button>
                   <button
                     type="submit"
-                    disabled={formLoading}
+                    disabled={formLoading || isCreditLocked}
                     className="px-6 py-2.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-colors disabled:opacity-50 flex items-center gap-1.5"
                   >
                     {formLoading ? 'Submitting to Meta...' : 'Submit for Review'}

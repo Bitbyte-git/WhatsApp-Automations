@@ -40,6 +40,7 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
   const [connectModalOpen, setConnectModalOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(true);
   const [connectedAccount, setConnectedAccount] = useState<any>(null);
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
 
   const fetchConnectedAccount = async () => {
     try {
@@ -56,9 +57,28 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
     }
   };
 
+  const fetchWalletBalance = async () => {
+    try {
+      const res = await api.getWallet();
+      if (res && res.balance !== undefined) {
+        setCreditBalance(parseFloat(String(res.balance)));
+      }
+    } catch {
+      // silent fallback
+    }
+  };
+
   useEffect(() => {
     fetchConnectedAccount();
+    fetchWalletBalance();
+    const onWalletUpdate = () => fetchWalletBalance();
+    window.addEventListener('bitbyte-wallet-updated', onWalletUpdate);
+    return () => window.removeEventListener('bitbyte-wallet-updated', onWalletUpdate);
   }, [user]);
+
+  useEffect(() => {
+    fetchWalletBalance();
+  }, [currentTab]);
 
   const clientName = user?.client_details?.name || 'My Business';
 
@@ -269,6 +289,39 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
           </div>
 
           <div className="flex items-center space-x-2.5">
+            {/* Always-Visible Top-Right Credit Balance Card */}
+            <button
+              type="button"
+              onClick={() => setCurrentTab('billing')}
+              title={
+                creditBalance !== null && creditBalance <= 0
+                  ? 'Credits empty! Contact Bit Byte Technologies Admin to top up.'
+                  : 'Available messaging credit balance'
+              }
+              className={`inline-flex items-center space-x-2 px-3 py-1.5 rounded-xl border text-xs font-bold shadow-xs transition-all cursor-pointer ${
+                creditBalance !== null && creditBalance <= 0
+                  ? 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-800'
+                  : 'bg-slate-50 hover:bg-emerald-50 border-slate-200 hover:border-emerald-300 text-slate-900'
+              }`}
+            >
+              <Wallet
+                className={`w-3.5 h-3.5 ${
+                  creditBalance !== null && creditBalance <= 0 ? 'text-rose-600' : 'text-[#075E54]'
+                }`}
+              />
+              <span className="hidden sm:inline text-[11px] font-semibold text-slate-500">Balance:</span>
+              <span className="font-mono font-black">
+                {creditBalance === null
+                  ? '...'
+                  : `₹${creditBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+              </span>
+              {creditBalance !== null && creditBalance <= 0 && (
+                <span className="text-[9px] bg-rose-600 text-white px-1.5 py-0.5 rounded font-extrabold uppercase">
+                  Empty
+                </span>
+              )}
+            </button>
+
             {connectedAccount && connectedAccount.connection_status === 'CONNECTED' ? (
               <button
                 onClick={() => setConnectModalOpen(true)}

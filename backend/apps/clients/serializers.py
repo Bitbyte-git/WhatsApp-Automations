@@ -11,6 +11,7 @@ class ClientSerializer(serializers.ModelSerializer):
     accounts_count = serializers.IntegerField(source='whatsapp_accounts.count', read_only=True)
     users_count = serializers.IntegerField(source='users.count', read_only=True)
     wallet_balance = serializers.DecimalField(source='wallet.balance', max_digits=12, decimal_places=2, read_only=True)
+    effective_rates = serializers.SerializerMethodField()
 
     # Optional onboarding fields used when Admin creates a Client with login credentials
     full_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
@@ -22,10 +23,24 @@ class ClientSerializer(serializers.ModelSerializer):
             'id', 'name', 'slug', 'company_email', 'phone_number',
             'address', 'website', 'timezone', 'status',
             'max_whatsapp_accounts', 'notes', 'accounts_count',
-            'users_count', 'wallet_balance', 'created_at', 'updated_at',
+            'users_count', 'wallet_balance',
+            'marketing_rate', 'utility_rate', 'service_rate', 'authentication_rate',
+            'effective_rates',
+            'created_at', 'updated_at',
             'full_name', 'password',
         ]
-        read_only_fields = ['id', 'slug', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'slug', 'effective_rates', 'created_at', 'updated_at']
+
+    def get_effective_rates(self, obj):
+        from apps.billing.services import get_client_effective_rates
+        return get_client_effective_rates(obj)
+
+    def update(self, instance, validated_data):
+        req = self.context.get('request')
+        if not req or not getattr(req.user, 'is_superadmin', False):
+            for field in ('marketing_rate', 'utility_rate', 'service_rate', 'authentication_rate'):
+                validated_data.pop(field, None)
+        return super().update(instance, validated_data)
 
     def validate_company_email(self, value):
         return value.strip().lower()

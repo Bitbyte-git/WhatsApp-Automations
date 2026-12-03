@@ -26,18 +26,33 @@ class WalletView(views.APIView):
         target_client = user.client
 
         if user.is_superadmin:
-            client_id = request.query_params.get('client_id')
+            client_id = request.query_params.get('client_id') or request.headers.get('X-Tenant-ID')
             if client_id:
                 target_client = Client.objects.filter(id=client_id).first()
 
         if not target_client:
-            # Platform superadmin overview of all wallets
+            # Platform superadmin overview of all wallets + dual-cost profit summary
+            from django.db.models import Sum
+            from apps.billing.services import get_default_selling_rates, get_meta_cost_rates
+
             wallets = Wallet.objects.all().select_related('client')
             total_balance = sum(w.balance for w in wallets)
+            agg = UsageRecord.objects.aggregate(
+                total_client_billed=Sum('total_cost'),
+                total_meta_cost=Sum('meta_cost'),
+                total_profit=Sum('platform_fee'),
+            )
             return Response({
                 'overview': True,
                 'total_platform_balance': str(total_balance),
-                'wallets': WalletSerializer(wallets, many=True).data
+                'wallets': WalletSerializer(wallets, many=True).data,
+                'default_rates': {k: str(v) for k, v in get_default_selling_rates().items()},
+                'meta_cost_rates': {k: str(v) for k, v in get_meta_cost_rates().items()},
+                'profit_summary': {
+                    'total_client_billed': str(agg['total_client_billed'] or Decimal('0.00')),
+                    'total_meta_cost': str(agg['total_meta_cost'] or Decimal('0.00')),
+                    'total_profit': str(agg['total_profit'] or Decimal('0.00')),
+                },
             })
 
         wallet, _ = Wallet.objects.get_or_create(client=target_client, defaults={'balance': 0.0000})
@@ -46,32 +61,43 @@ class WalletView(views.APIView):
 
 class RechargeWalletView(views.APIView):
     """
-    Credits funds to client's prepaid wallet and generates transaction ledger record.
+    Admin-only endpoint to manually add credits to a client's prepaid wallet
+    after offline / direct payment confirmation. Clients cannot self-recharge.
     """
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
+        if not request.user.is_superadmin:
+            return Response(
+                {
+                    'error': 'Only Bit Byte Technologies Admin can add wallet credits. Please contact Admin for top-up.',
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         serializer = RechargeWalletSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        user = request.user
         data = serializer.validated_data
         amount = Decimal(str(data['amount']))
-        payment_method = data.get('payment_method', 'UPI')
-        reference_id = data.get('reference_id') or f"PAY-{uuid.uuid4().hex[:10].upper()}"
+        gst_pct = Decimal(str(data.get('gst_percentage') or '0.00'))
+        gst_amt = (amount * gst_pct / Decimal('100')).quantize(Decimal('0.01'))
+        total_paid = amount + gst_amt
+        payment_method = data.get('payment_method', 'ADMIN_CREDIT')
+        reference_id = data.get('reference_id') or f"ADMIN-{uuid.uuid4().hex[:10].upper()}"
 
-        client = user.client
-        if user.is_superadmin and data.get('client_id'):
-            client = Client.objects.filter(id=data['client_id']).first()
+        client_id = data.get('client_id') or request.headers.get('X-Tenant-ID')
+        client = Client.objects.filter(id=client_id).first() if client_id else request.user.client
 
         if not client:
             return Response({'error': 'Client must be specified'}, status=status.HTTP_400_BAD_REQUEST)
 
-        wallet, _ = Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
-        wallet.balance += amount
+        wallet, _ = Wallet.objects.get_or_create(client=client, defaults={'balance': Decimal('0.0000')})
+        wallet.balance = Decimal(str(wallet.balance)) + amount
         wallet.save(update_fields=['balance'])
 
+        gst_note = f" | GST {gst_pct}%: ₹{gst_amt} (Total ₹{total_paid})" if gst_pct > 0 else ""
         tx = WalletTransaction.objects.create(
             wallet=wallet,
             client=client,
@@ -79,14 +105,17 @@ class RechargeWalletView(views.APIView):
             amount=amount,
             balance_after=wallet.balance,
             category='RECHARGE',
-            description=f"Wallet recharge via {payment_method}",
+            description=f"Credits added by Bit Byte Admin ({payment_method}{gst_note})",
             reference_id=reference_id,
             payment_method=payment_method,
             status='SUCCESS'
         )
 
         return Response({
-            'message': f"Wallet successfully recharged with INR {amount}",
+            'message': f"Added INR {amount} credits to {client.name}{gst_note}",
+            'gst_percentage': str(gst_pct),
+            'gst_amount': str(gst_amt),
+            'total_paid': str(total_paid),
             'transaction': WalletTransactionSerializer(tx).data,
             'wallet': WalletSerializer(wallet).data
         })

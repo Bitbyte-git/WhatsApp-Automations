@@ -262,13 +262,23 @@ class SendMessageView(views.APIView):
         client = conversation.client
 
         # Check client wallet (Superadmin has direct unlimited gateway access)
-        wallet, _ = Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
-        rate = Decimal('0.0000') if user.is_superadmin else Decimal('0.4000')
-        if not user.is_superadmin and wallet.balance < rate:
+        from apps.billing.services import get_rate_breakdown, require_positive_wallet, charge_client_usage
+
+        inbox_category = 'MARKETING' if msg_type == 'TEMPLATE' else 'SERVICE'
+        rate, _, _ = get_rate_breakdown(client, inbox_category)
+        if user.is_superadmin:
+            rate = Decimal('0.0000')
+        ok, wallet, err_msg = require_positive_wallet(
+            client,
+            min_amount=rate if rate > 0 else Decimal('0.01'),
+            is_superadmin=user.is_superadmin,
+            action_label='send WhatsApp messages',
+        )
+        if not ok:
             return Response({
-                'error': 'Insufficient wallet balance to send WhatsApp message. Please recharge wallet.',
-                'wallet_balance': str(wallet.balance),
-                'required': str(rate)
+                'error': err_msg,
+                'wallet_balance': str(wallet.balance if wallet else '0.00'),
+                'required': str(rate),
             }, status=status.HTTP_402_PAYMENT_REQUIRED)
 
         # Dispatch strictly via the designated WhatsApp Account's Meta Cloud API
@@ -329,33 +339,17 @@ class SendMessageView(views.APIView):
                 raw_metadata=send_result.get('data', {})
             )
 
-            # Deduct wallet only for non-superadmin billed replies
-            if rate > 0:
-                wallet.balance -= rate
-                wallet.save(update_fields=['balance'])
-
-                WalletTransaction.objects.create(
-                    wallet=wallet,
+            # Deduct client selling rate while recording internal Meta base cost & Bit Byte profit
+            if not user.is_superadmin:
+                wallet = charge_client_usage(
                     client=client,
-                    transaction_type='DEBIT',
-                    amount=rate,
-                    balance_after=wallet.balance,
-                    category='SERVICE',
+                    category=inbox_category,
                     description=f"Outbound message to {contact.phone_number}",
                     reference_id=wamid or f"MSG-{message.id}",
-                    status='SUCCESS'
-                )
-
-                UsageRecord.objects.create(
-                    client=client,
                     whatsapp_account=whatsapp_account,
                     message=message,
-                    category='SERVICE',
-                    meta_cost=Decimal('0.3000'),
-                    platform_fee=Decimal('0.0500'),
-                    tax_amount=Decimal('0.0500'),
-                    total_cost=rate
-                )
+                    is_exempt=False,
+                ) or wallet
 
             conversation.last_message_at = now
             conversation.last_message_preview = content[:200]
