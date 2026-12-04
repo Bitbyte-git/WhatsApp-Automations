@@ -592,8 +592,21 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                     )
             synced_count += 1
 
+        # Remove local templates for this WABA/account that were deleted on Meta
+        from django.db import models as db_models
+        meta_names = {item.get('name') for item in meta_templates if item.get('name')}
+        if meta_templates is not None:
+            stale_qs = MessageTemplate.objects.filter(
+                db_models.Q(whatsapp_account=account) |
+                db_models.Q(client=account.client, whatsapp_account__isnull=True)
+            ).exclude(status='DRAFT').exclude(name__in=meta_names)
+            deleted_count, _ = stale_qs.delete()
+        else:
+            deleted_count = 0
+
         return Response({
             'success': True,
             'message': f'Synced {synced_count} templates from Meta Cloud API.',
-            'count': synced_count
+            'count': synced_count,
+            'removed_deleted': deleted_count,
         })
