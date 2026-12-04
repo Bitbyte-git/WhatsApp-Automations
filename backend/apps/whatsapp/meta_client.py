@@ -466,27 +466,33 @@ class MetaCloudAPIClient:
     def delete_template(self, name, meta_template_id=''):
         """
         Deletes a WhatsApp template from Meta Graph API under the WABA.
+        Tries with hsm_id if provided, and falls back to deleting by name alone.
         """
         if not self.waba_id or not self.access_token:
             return {'success': False, 'error': 'WhatsApp integration is not configured. Missing WABA ID or Access Token.'}
 
         url = f"{self.base_url}/{self.waba_id}/message_templates"
-        params = {'name': name}
-        if meta_template_id:
-            params['hsm_id'] = meta_template_id
-        try:
-            response = requests.delete(url, params=params, headers=self._get_headers(), timeout=15)
-            data = response.json()
-            if response.status_code in [200, 201] and data.get('success', True):
-                return {'success': True, 'data': data}
-            err_obj = data.get('error', {})
-            err_msg = err_obj.get('error_user_msg') or err_obj.get('message') or 'Failed to delete template from Meta.'
-            # If template is already missing on Meta, allow local cleanup
-            if err_obj.get('code') == 100 or 'does not exist' in err_msg.lower():
-                return {'success': True, 'already_missing': True, 'data': data}
-            return {'success': False, 'error': err_msg, 'data': data}
-        except requests.exceptions.RequestException as e:
-            return {'success': False, 'error': str(e)}
+        attempts = [{'name': name, 'hsm_id': meta_template_id}, {'name': name}] if meta_template_id else [{'name': name}]
+        last_error = 'Failed to delete template from Meta.'
+
+        for params in attempts:
+            try:
+                response = requests.delete(url, params=params, headers=self._get_headers(), timeout=15)
+                data = response.json()
+                if response.status_code in [200, 201] and data.get('success', True):
+                    return {'success': True, 'data': data}
+                err_obj = data.get('error', {})
+                last_error = err_obj.get('error_user_msg') or err_obj.get('message') or last_error
+                # If hsm_id was rejected, retry with name-only on next iteration
+                if 'hsm_id' in params:
+                    continue
+                if err_obj.get('code') == 100 or 'does not exist' in last_error.lower():
+                    return {'success': True, 'already_missing': True, 'data': data}
+                return {'success': False, 'error': last_error, 'data': data}
+            except requests.exceptions.RequestException as e:
+                return {'success': False, 'error': str(e)}
+
+        return {'success': False, 'error': last_error}
 
     def find_phone_number_in_waba(self, phone_number):
         """

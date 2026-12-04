@@ -239,10 +239,23 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         """
-        Deletes a template from Meta Cloud API first, then removes it from the local database.
+        Deletes a template from Meta Cloud API first, then removes all matching local records.
         """
         instance = self.get_object()
-        _, meta_client = self._resolve_meta_client(instance)
+        account, meta_client = self._resolve_meta_client(instance)
+        if (not meta_client or not meta_client.is_configured) and request.user.is_superadmin:
+            fallback_acc = (
+                WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
+                or WhatsAppAccount.objects.first()
+            )
+            if fallback_acc:
+                account = fallback_acc
+                meta_client = MetaCloudAPIClient(
+                    phone_number_id=fallback_acc.phone_number_id,
+                    access_token=fallback_acc.access_token,
+                    waba_id=fallback_acc.waba_id,
+                )
+
         if meta_client and meta_client.is_configured:
             meta_res = meta_client.delete_template(
                 name=instance.name,
@@ -254,7 +267,11 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        tmpl_name = instance.name
+        tmpl_client = instance.client
         instance.delete()
+        # Clean up any duplicate rows with the same name for this client
+        MessageTemplate.objects.filter(client=tmpl_client, name=tmpl_name).delete()
         return Response({'success': True, 'message': 'Template deleted from Meta and workspace.'}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
