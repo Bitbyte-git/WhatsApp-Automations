@@ -22,10 +22,13 @@ import { Client } from '../../types';
 import { Badge } from '../../components/Badge';
 import { Modal } from '../../components/Modal';
 import { EmptyState } from '../../components/EmptyState';
+import { TableSkeleton, useInfiniteScroll, InfiniteScrollFooter } from '../../components/Skeleton';
 
 export const ClientsView: React.FC = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
+  const { visibleCount, hasMore, loadingMore, sentinelRef } = useInfiniteScroll(clients.length, 20, 20);
+  const visibleClients = clients.slice(0, visibleCount);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -306,10 +309,7 @@ export const ClientsView: React.FC = () => {
       {/* Clients Table */}
       <div className="bg-white rounded-2xl border border-[#DCEFE4] shadow-xs overflow-hidden">
         {loading ? (
-          <div className="py-16 text-center text-xs text-[#718078]">
-            <div className="inline-block w-6 h-6 border-2 border-[#16A765] border-t-transparent rounded-full animate-spin mb-2" />
-            <p>Loading client records...</p>
-          </div>
+          <TableSkeleton rows={6} cols={7} />
         ) : clients.length === 0 ? (
           <EmptyState
             title="No clients found."
@@ -318,6 +318,7 @@ export const ClientsView: React.FC = () => {
             onAction={() => handleOpenModal()}
           />
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F5FBF7] border-b border-[#DCEFE4] text-[#17211D] uppercase tracking-wider font-bold text-[11px]">
@@ -332,7 +333,7 @@ export const ClientsView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8F9EF] text-[#17211D]">
-                {clients.map((c) => (
+                {visibleClients.map((c) => (
                   <tr key={c.id} className="hover:bg-[#F5FBF7] transition-colors">
                     <td className="py-4 px-5">
                       <div className="font-bold text-[13px] text-[#17211D] leading-snug">{c.name}</div>
@@ -427,6 +428,14 @@ export const ClientsView: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <InfiniteScrollFooter
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            sentinelRef={sentinelRef}
+            shownCount={visibleClients.length}
+            totalCount={clients.length}
+          />
+          </>
         )}
       </div>
 

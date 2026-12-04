@@ -15,9 +15,12 @@ import { WebhookEvent } from '../../types';
 import { Badge } from '../../components/Badge';
 import { Modal } from '../../components/Modal';
 import { EmptyState } from '../../components/EmptyState';
+import { TableSkeleton, useInfiniteScroll, InfiniteScrollFooter } from '../../components/Skeleton';
 
 export const ApiWebhooksView: React.FC = () => {
   const [webhookLogs, setWebhookLogs] = useState<WebhookEvent[]>([]);
+  const { visibleCount, hasMore, loadingMore, sentinelRef } = useInfiniteScroll(webhookLogs.length, 20, 20);
+  const visibleLogs = webhookLogs.slice(0, visibleCount);
   const [metaStatus, setMetaStatus] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [selectedEvent, setSelectedEvent] = useState<WebhookEvent | null>(null);
@@ -147,31 +150,29 @@ export const ApiWebhooksView: React.FC = () => {
       </div>
 
       {/* Real-time Webhook Event Logs */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden">
-        <div className="p-4 border-b border-gray-100 flex items-center justify-between">
+      <div className="bg-white rounded-2xl border border-[#DCEFE4] shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-[#DCEFE4] bg-[#F5FBF7]/60 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
+            <h3 className="text-sm font-extrabold text-[#17211D]">
               Recent Inbound Webhook Events
             </h3>
-            <p className="text-xs text-gray-500">Live payloads received from Meta Cloud API</p>
+            <p className="text-xs text-[#718078]">Live payloads received from Meta Cloud API</p>
           </div>
-          <span className="text-xs text-gray-400">Total Events: {webhookLogs.length}</span>
+          <span className="text-xs font-bold text-[#718078]">Total Events: {webhookLogs.length}</span>
         </div>
 
         {loading ? (
-          <div className="py-16 text-center text-xs text-gray-500">
-            <div className="inline-block w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin mb-2" />
-            <p>Loading webhook audit logs...</p>
-          </div>
+          <TableSkeleton rows={5} cols={5} />
         ) : webhookLogs.length === 0 ? (
           <EmptyState
             title="No webhook events logged yet."
             description="When Meta Cloud API posts incoming message updates, status changes, or template reviews, they will be logged here in real-time."
           />
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50 border-b border-gray-100 text-gray-500 font-semibold uppercase">
+              <thead className="bg-[#F5FBF7] border-b border-[#DCEFE4] text-[#17211D] font-bold">
                 <tr>
                   <th className="py-3 px-4">Event ID / Hash</th>
                   <th className="py-3 px-4">Event Type</th>
@@ -180,8 +181,8 @@ export const ApiWebhooksView: React.FC = () => {
                   <th className="py-3 px-4 text-right">Payload</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-gray-700">
-                {webhookLogs.map((evt) => (
+              <tbody className="divide-y divide-[#E8F9EF] text-[#17211D]">
+                {visibleLogs.map((evt) => (
                   <tr key={evt.id} className="hover:bg-gray-50/60 transition-colors">
                     <td className="py-3 px-4 font-mono font-semibold text-gray-800">
                       {evt.event_id}
@@ -211,6 +212,14 @@ export const ApiWebhooksView: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <InfiniteScrollFooter
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            sentinelRef={sentinelRef}
+            shownCount={visibleLogs.length}
+            totalCount={webhookLogs.length}
+          />
+          </>
         )}
       </div>
 

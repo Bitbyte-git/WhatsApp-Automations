@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { StatCard } from '../../components/StatCard';
+import { OverviewSkeleton } from '../../components/Skeleton';
 import { useAuth } from '../../context/AuthContext';
 
 export const AnalyticsView: React.FC = () => {
@@ -20,6 +21,7 @@ export const AnalyticsView: React.FC = () => {
   const [range, setRange] = useState<'today' | '7d' | '30d'>('7d');
   const [data, setData] = useState<any>(null);
   const [overview, setOverview] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const [rates, setRates] = useState({
     MARKETING: '1.00',
     UTILITY: '0.25',
@@ -30,6 +32,7 @@ export const AnalyticsView: React.FC = () => {
   const [chartMounted, setChartMounted] = useState(false);
 
   const loadAnalytics = async () => {
+    setLoading(true);
     setChartMounted(false);
     try {
       const tenantParam = activeTenantId ? `client_id=${activeTenantId}` : '';
@@ -47,6 +50,7 @@ export const AnalyticsView: React.FC = () => {
     } catch {
       setData(null);
     } finally {
+      setLoading(false);
       setTimeout(() => setChartMounted(true), 60);
     }
   };
@@ -55,30 +59,38 @@ export const AnalyticsView: React.FC = () => {
     loadAnalytics();
   }, [range, activeTenantId]);
 
+  if (loading && !data) {
+    return <OverviewSkeleton />;
+  }
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-5 w-full pb-10">
+      {/* Mint-Gradient Page Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-[#DCEFE4] bg-gradient-to-r from-[#E8F9EF] via-[#F5FBF7] to-white px-6 py-5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-gray-900 tracking-tight">Analytics & Usage Reports</h2>
-          <p className="text-xs text-gray-500 mt-0.5">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-full bg-[#E8F9EF] text-[#075E54] border border-[#CBEAD7]">
+            <BarChart3 className="w-3.5 h-3.5 text-[#16A765]" />
+            <span>Usage Insights</span>
+          </span>
+          <h2 className="text-2xl font-extrabold text-[#17211D] tracking-tight mt-2">
+            Analytics &amp; Usage Reports
+          </h2>
+          <p className="text-xs text-[#718078] mt-1">
             Aggregated delivery rates, Meta category costs, and volume trends computed from actual PostgreSQL logs.
           </p>
         </div>
-        <div className="flex items-center space-x-2">
-          <div className="flex items-center space-x-1 bg-white p-1 rounded-xl border border-gray-200 shadow-subtle">
-            {(['today', '7d', '30d'] as const).map((r) => (
-              <button
-                key={r}
-                onClick={() => setRange(r)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg capitalize transition-colors ${
-                  range === r ? 'bg-[#075E54] text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'
-                }`}
-              >
-                {r === '7d' ? 'Last 7 Days' : r === '30d' ? 'Last 30 Days' : 'Today'}
-              </button>
-            ))}
-          </div>
+        <div className="flex items-center space-x-1 bg-white p-1 rounded-xl border border-[#DCEFE4] shadow-2xs self-start sm:self-auto">
+          {(['today', '7d', '30d'] as const).map((r) => (
+            <button
+              key={r}
+              onClick={() => setRange(r)}
+              className={`px-3.5 py-1.5 text-xs font-bold rounded-lg capitalize transition-colors cursor-pointer ${
+                range === r ? 'bg-[#16A765] text-white shadow-xs' : 'text-[#718078] hover:text-[#17211D]'
+              }`}
+            >
+              {r === '7d' ? 'Last 7 Days' : r === '30d' ? 'Last 30 Days' : 'Today'}
+            </button>
+          ))}
         </div>
       </div>
 

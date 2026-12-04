@@ -15,11 +15,14 @@ import { WhatsAppAccount, Client } from '../../types';
 import { Badge } from '../../components/Badge';
 import { Modal } from '../../components/Modal';
 import { EmptyState } from '../../components/EmptyState';
+import { TableSkeleton, useInfiniteScroll, InfiniteScrollFooter } from '../../components/Skeleton';
 import { useAuth } from '../../context/AuthContext';
 
 export const WhatsAppAccountsView: React.FC = () => {
   const { user, activeTenantId } = useAuth();
   const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
+  const { visibleCount, hasMore, loadingMore, sentinelRef } = useInfiniteScroll(accounts.length, 20, 20);
+  const visibleAccounts = accounts.slice(0, visibleCount);
   const [metaStatus, setMetaStatus] = useState<any>(null);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
@@ -158,12 +161,9 @@ export const WhatsAppAccountsView: React.FC = () => {
       )}
 
       {/* Accounts List / Empty State */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden">
+      <div className="bg-white rounded-2xl border border-[#DCEFE4] shadow-xs overflow-hidden">
         {loading ? (
-          <div className="py-16 text-center text-xs text-gray-500">
-            <div className="inline-block w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin mb-2" />
-            <p>Loading WhatsApp account records from database...</p>
-          </div>
+          <TableSkeleton rows={5} cols={7} />
         ) : accounts.length === 0 ? (
           <EmptyState
             title="No WhatsApp accounts connected yet."
@@ -172,22 +172,23 @@ export const WhatsAppAccountsView: React.FC = () => {
             onAction={() => setModalOpen(true)}
           />
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50 border-b border-gray-100 text-gray-500 uppercase tracking-wider font-semibold">
+              <thead className="bg-[#F5FBF7] border-b border-[#DCEFE4] text-[#17211D] font-bold">
                 <tr>
-                  <th className="py-3 px-4">Business Name</th>
-                  <th className="py-3 px-4">WABA ID</th>
-                  <th className="py-3 px-4">Phone Number & ID</th>
-                  <th className="py-3 px-4">Connection Status</th>
-                  <th className="py-3 px-4">Quality Rating</th>
-                  <th className="py-3 px-4">Account Status</th>
-                  <th className="py-3 px-4">Connected Client</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-4">Business Name</th>
+                  <th className="py-3.5 px-4">WABA ID</th>
+                  <th className="py-3.5 px-4">Phone Number &amp; ID</th>
+                  <th className="py-3.5 px-4">Connection Status</th>
+                  <th className="py-3.5 px-4">Quality Rating</th>
+                  <th className="py-3.5 px-4">Account Status</th>
+                  <th className="py-3.5 px-4">Connected Client</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-gray-700">
-                {accounts.map((acc) => (
+              <tbody className="divide-y divide-[#E8F9EF] text-[#17211D]">
+                {visibleAccounts.map((acc) => (
                   <tr key={acc.id} className="hover:bg-gray-50/60 transition-colors">
                     <td className="py-3.5 px-4 font-semibold text-gray-900">
                       <div className="flex items-center space-x-2">
@@ -232,6 +233,14 @@ export const WhatsAppAccountsView: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <InfiniteScrollFooter
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            sentinelRef={sentinelRef}
+            shownCount={visibleAccounts.length}
+            totalCount={accounts.length}
+          />
+          </>
         )}
       </div>
 

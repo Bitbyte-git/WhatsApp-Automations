@@ -239,40 +239,59 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         """
-        Deletes a template from Meta Cloud API first, then removes all matching local records.
+        Deletes only this selected template from its linked WABA, then removes
+        only this local row. Other templates with the same name remain untouched.
         """
         instance = self.get_object()
-        account, meta_client = self._resolve_meta_client(instance)
-        if (not meta_client or not meta_client.is_configured) and request.user.is_superadmin:
-            fallback_acc = (
-                WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
-                or WhatsAppAccount.objects.first()
+        account = instance.whatsapp_account
+        if not account:
+            return Response(
+                {'error': 'This template is not linked to a WhatsApp account, so it was not deleted.'},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-            if fallback_acc:
-                account = fallback_acc
-                meta_client = MetaCloudAPIClient(
-                    phone_number_id=fallback_acc.phone_number_id,
-                    access_token=fallback_acc.access_token,
-                    waba_id=fallback_acc.waba_id,
-                )
 
-        if meta_client and meta_client.is_configured:
-            meta_res = meta_client.delete_template(
-                name=instance.name,
-                meta_template_id=instance.meta_template_id,
+        meta_client = MetaCloudAPIClient(
+            phone_number_id=account.phone_number_id,
+            access_token=account.access_token,
+            waba_id=account.waba_id,
+        )
+        if not meta_client.is_configured:
+            return Response(
+                {'error': 'This template account has no valid Meta credentials. The template was not deleted.'},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-            if not meta_res.get('success'):
+
+        meta_template_id = instance.meta_template_id
+        if not meta_template_id:
+            fetched = meta_client.fetch_templates()
+            if not fetched.get('success'):
                 return Response(
-                    {'error': meta_res.get('error', 'Failed to delete template from Meta.')},
+                    {'error': fetched.get('error', 'Could not look up the selected template in Meta. It was not deleted.')},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            match = next((
+                item for item in fetched.get('templates', [])
+                if item.get('name') == instance.name and item.get('language') == instance.language
+            ), None)
+            meta_template_id = str(match.get('id', '')) if match else ''
+            if not meta_template_id:
+                return Response(
+                    {'error': 'Could not identify this exact template in Meta. It was not deleted.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        tmpl_name = instance.name
-        tmpl_client = instance.client
+        meta_res = meta_client.delete_template(
+            name=instance.name,
+            meta_template_id=meta_template_id,
+        )
+        if not meta_res.get('success'):
+            return Response(
+                {'error': meta_res.get('error', 'Meta rejected the deletion. The workspace template was kept.')},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         instance.delete()
-        # Clean up any duplicate rows with the same name for this client
-        MessageTemplate.objects.filter(client=tmpl_client, name=tmpl_name).delete()
-        return Response({'success': True, 'message': 'Template deleted from Meta and workspace.'}, status=status.HTTP_200_OK)
+        return Response({'success': True, 'message': 'Selected template deleted from Meta and workspace.'}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def send_otp(self, request, pk=None):

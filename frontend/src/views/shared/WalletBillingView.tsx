@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import { Wallet as WalletType, WalletTransaction, UsageRecord } from '../../types';
 import { Modal } from '../../components/Modal';
 import { EmptyState } from '../../components/EmptyState';
+import { TableSkeleton, useInfiniteScroll, InfiniteScrollFooter } from '../../components/Skeleton';
 import { useAuth } from '../../context/AuthContext';
 
 export const WalletBillingView: React.FC = () => {
@@ -19,6 +20,8 @@ export const WalletBillingView: React.FC = () => {
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [usageRecords, setUsageRecords] = useState<UsageRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const { visibleCount, hasMore, loadingMore, sentinelRef } = useInfiniteScroll(transactions.length, 20, 20);
+  const visibleTransactions = transactions.slice(0, visibleCount);
   const [modalOpen, setModalOpen] = useState(false);
   const [defaultRates, setDefaultRates] = useState({
     MARKETING: '1.00',
@@ -460,7 +463,9 @@ export const WalletBillingView: React.FC = () => {
           <span className="text-xs font-bold text-[#718078]">Total: {transactions.length}</span>
         </div>
 
-        {transactions.length === 0 ? (
+        {loading ? (
+          <TableSkeleton rows={5} cols={6} />
+        ) : transactions.length === 0 ? (
           <EmptyState
             title="No transactions yet."
             description={
@@ -472,6 +477,7 @@ export const WalletBillingView: React.FC = () => {
             onAction={isSuperAdmin ? () => setModalOpen(true) : undefined}
           />
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F5FBF7] border-b border-[#DCEFE4] text-[#17211D] font-bold">
@@ -484,9 +490,9 @@ export const WalletBillingView: React.FC = () => {
                   <th className="py-3 px-4 text-right">Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-gray-700">
-                {transactions.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-gray-50/60 transition-colors">
+              <tbody className="divide-y divide-[#E8F9EF] text-[#17211D]">
+                {visibleTransactions.map((tx) => (
+                  <tr key={tx.id} className="hover:bg-[#F5FBF7] transition-colors">
                     <td className="py-3 px-4 font-semibold text-gray-900">
                       {tx.description}
                     </td>
@@ -516,6 +522,14 @@ export const WalletBillingView: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <InfiniteScrollFooter
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            sentinelRef={sentinelRef}
+            shownCount={visibleTransactions.length}
+            totalCount={transactions.length}
+          />
+          </>
         )}
       </div>
 
