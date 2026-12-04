@@ -325,33 +325,33 @@ export const InboxView: React.FC = () => {
       )}
 
       {/* Main Inbox Container */}
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden flex h-[calc(100vh-140px)]">
+      <div className="bg-white rounded-2xl border border-[#DCEFE4] shadow-xs overflow-hidden flex h-[calc(100vh-132px)]">
         {/* Left Column: Conversation List */}
-        <div className="w-80 md:w-96 border-r border-gray-200 flex flex-col bg-white shrink-0">
+        <div className="w-80 md:w-96 border-r border-[#DCEFE4] flex flex-col bg-white shrink-0">
           {/* Header & Filter */}
-          <div className="p-3.5 border-b border-gray-100 bg-gray-50/70">
-            <div className="flex items-center justify-between mb-2">
+          <div className="p-4 border-b border-[#DCEFE4] bg-gradient-to-r from-[#E8F9EF]/70 via-[#F5FBF7] to-white">
+            <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center space-x-2">
-                <h3 className="text-sm font-bold text-gray-900">Live Chat</h3>
-                <span className="flex items-center space-x-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Real-Time</span>
+                <h3 className="text-sm font-extrabold text-[#17211D]">Team Inbox</h3>
+                <span className="flex items-center space-x-1 text-[10px] font-bold text-[#075E54] bg-[#E8F9EF] px-2 py-0.5 rounded-full border border-[#CBEAD7]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#25D366] animate-pulse" />
+                  <span>Live</span>
                 </span>
               </div>
               <div className="flex items-center space-x-1.5">
                 <button
                   type="button"
                   onClick={() => setNewChatModalOpen(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-lg transition-colors shadow-2xs cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl transition-colors shadow-2xs cursor-pointer"
                   title="Start a new WhatsApp chat with any phone number"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5 text-[#25D366]" />
                   <span>New Chat</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => loadConversations()}
-                  className="p-1.5 text-gray-400 hover:text-emerald-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                  className="p-1.5 text-[#718078] hover:text-[#075E54] hover:bg-[#E8F9EF] rounded-xl transition-colors cursor-pointer"
                   title="Refresh messages now"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -360,31 +360,31 @@ export const InboxView: React.FC = () => {
             </div>
 
             <div className="relative mb-2">
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+              <Search className="w-3.5 h-3.5 text-[#718078] absolute left-3 top-2.5" />
               <input
                 type="text"
                 placeholder="Search conversations..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[#DCEFE4] rounded-xl text-[#17211D] focus:outline-none focus:border-[#16A765]"
               />
             </div>
 
             {accounts.length > 0 && (
-              <div className="flex items-center space-x-2 px-3 py-1.5 bg-emerald-50/80 border border-emerald-200/90 rounded-xl text-xs font-semibold text-[#075E54]">
-                <Smartphone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <div className="flex items-center space-x-2 px-3 py-1.5 bg-[#E8F9EF]/80 border border-[#CBEAD7] rounded-xl text-xs font-semibold text-[#075E54]">
+                <Smartphone className="w-3.5 h-3.5 text-[#16A765] shrink-0" />
                 <span className="truncate font-mono">{accounts[0].business_name} ({accounts[0].phone_number})</span>
               </div>
             )}
           </div>
 
           {/* Conversation List Items */}
-          <div className="flex-1 overflow-y-auto divide-y divide-gray-50">
+          <div className="flex-1 overflow-y-auto divide-y divide-[#E8F9EF]">
             {loading ? (
               <InboxListSkeleton count={6} />
             ) : conversations.length === 0 ? (
-              <div className="p-8 text-center text-xs text-gray-400">
-                <p className="font-semibold text-gray-600">No active conversations</p>
+              <div className="p-8 text-center text-xs text-[#718078]">
+                <p className="font-semibold text-[#17211D]">No active conversations</p>
                 <p className="mt-1">Real incoming WhatsApp chats received via Meta webhooks will appear here.</p>
               </div>
             ) : (
@@ -395,19 +395,19 @@ export const InboxView: React.FC = () => {
                     key={conv.id}
                     onClick={() => setSelectedConv(conv)}
                     className={`p-3.5 flex items-start space-x-3 cursor-pointer transition-colors ${
-                      isSelected ? 'bg-emerald-50/70 border-l-4 border-[#25D366]' : 'hover:bg-gray-50'
+                      isSelected ? 'bg-[#E8F9EF]/75 border-l-4 border-[#16A765]' : 'hover:bg-[#F5FBF7]'
                     }`}
                   >
-                    <div className="w-10 h-10 rounded-full bg-emerald-100 text-[#075E54] flex items-center justify-center font-bold text-xs shrink-0">
+                    <div className="w-10 h-10 rounded-full bg-[#E8F9EF] border border-[#CBEAD7] text-[#075E54] flex items-center justify-center font-extrabold text-xs shrink-0">
                       {conv.contact?.name?.charAt(0) || <User className="w-5 h-5 text-[#075E54]" />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-gray-900 truncate">
+                        <span className="text-xs font-bold text-[#17211D] truncate">
                           {conv.contact?.name || conv.contact?.phone_number}
                         </span>
                         {conv.last_message_at && (
-                          <span className="text-[10px] text-gray-400 shrink-0">
+                          <span className="text-[10px] text-[#718078] shrink-0">
                             {new Date(conv.last_message_at).toLocaleTimeString([], {
                               hour: '2-digit',
                               minute: '2-digit',
@@ -415,15 +415,15 @@ export const InboxView: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-gray-500 truncate mt-0.5">
+                      <p className="text-[11px] text-[#718078] truncate mt-0.5">
                         {conv.last_message_preview || 'No messages yet'}
                       </p>
                       <div className="flex items-center justify-between mt-1">
-                        <span className="text-[10px] text-gray-400 font-mono truncate">
+                        <span className="text-[10px] text-[#718078] font-mono truncate">
                           {conv.whatsapp_account?.business_name || conv.contact?.phone_number}
                         </span>
                         {conv.unread_count > 0 && (
-                          <span className="px-1.5 py-0.2 bg-[#25D366] text-white text-[10px] font-bold rounded-full">
+                          <span className="px-1.5 py-0.2 bg-[#16A765] text-white text-[10px] font-bold rounded-full">
                             {conv.unread_count}
                           </span>
                         )}
@@ -437,23 +437,23 @@ export const InboxView: React.FC = () => {
         </div>
 
         {/* Right Column: Chat Thread */}
-        <div className="flex-1 flex flex-col bg-[#F5F7F8]">
+        <div className="flex-1 flex flex-col bg-[#F5FBF7]">
           {selectedConv ? (
             <>
               {/* Chat Thread Header */}
-              <div className="h-16 bg-white border-b border-gray-200 px-6 flex items-center justify-between shrink-0 shadow-subtle">
+              <div className="h-16 bg-white border-b border-[#DCEFE4] px-6 flex items-center justify-between shrink-0">
                 <div className="flex items-center space-x-3">
-                  <div className="w-10 h-10 rounded-full bg-emerald-100 text-[#075E54] flex items-center justify-center font-bold text-sm">
+                  <div className="w-10 h-10 rounded-full bg-[#E8F9EF] border border-[#CBEAD7] text-[#075E54] flex items-center justify-center font-extrabold text-sm">
                     {selectedConv.contact?.name?.charAt(0) || <User className="w-5 h-5 text-[#075E54]" />}
                   </div>
                   <div>
-                    <h4 className="text-sm font-bold text-gray-900">
+                    <h4 className="text-sm font-extrabold text-[#17211D]">
                       {selectedConv.contact?.name || selectedConv.contact?.phone_number}
                     </h4>
-                    <div className="flex items-center space-x-2 text-[11px] text-gray-500">
+                    <div className="flex items-center space-x-2 text-[11px] text-[#718078]">
                       <span className="font-mono">{selectedConv.contact?.phone_number}</span>
                       <span>•</span>
-                      <span className="text-emerald-700 font-medium">
+                      <span className="text-[#16A765] font-semibold">
                         via {selectedConv.whatsapp_account?.business_name || 'WhatsApp Business'}
                       </span>
                     </div>
@@ -465,15 +465,15 @@ export const InboxView: React.FC = () => {
                   {is24HourWindowActive ? (
                     <span
                       title="Customer messaged recently. Free-form text replies are fully allowed by Meta."
-                      className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-800 text-[11px] font-semibold rounded-full border border-emerald-200"
+                      className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#E8F9EF] text-[#075E54] text-[11px] font-bold rounded-full border border-[#CBEAD7]"
                     >
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      <span className="w-2 h-2 rounded-full bg-[#25D366]" />
                       <span>24h Window Active (~{hoursRemaining}h left)</span>
                     </span>
                   ) : (
                     <span
                       title="Customer has not replied in >24 hours. Meta requires sending an approved Template to re-open."
-                      className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 text-amber-800 text-[11px] font-semibold rounded-full border border-amber-200"
+                      className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 text-amber-800 text-[11px] font-bold rounded-full border border-amber-200"
                     >
                       <span className="w-2 h-2 rounded-full bg-amber-500" />
                       <span>24h Window Closed</span>
@@ -483,9 +483,9 @@ export const InboxView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleOpenTemplatesModal}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-[#075E54] text-xs font-bold rounded-xl border border-emerald-200 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#E8F9EF] hover:bg-[#d7f4e4] text-[#075E54] text-xs font-bold rounded-xl border border-[#CBEAD7] transition-colors cursor-pointer"
                   >
-                    <FileCode className="w-3.5 h-3.5 text-emerald-600" />
+                    <FileCode className="w-3.5 h-3.5 text-[#16A765]" />
                     <span>Send Template</span>
                   </button>
                 </div>
@@ -503,7 +503,7 @@ export const InboxView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleOpenTemplatesModal}
-                    className="underline font-bold text-amber-800 hover:text-amber-950 ml-2 shrink-0"
+                    className="underline font-bold text-amber-800 hover:text-amber-950 ml-2 shrink-0 cursor-pointer"
                   >
                     Pick Template →
                   </button>
@@ -511,12 +511,12 @@ export const InboxView: React.FC = () => {
               )}
 
               {/* Message History */}
-              <div className="flex-1 overflow-y-auto p-6 space-y-3 bg-[#EFEAE2]/30">
+              <div className="flex-1 overflow-y-auto p-6 space-y-3 bg-[#F5FBF7]">
                 {messagesLoading ? (
                   <ChatMessagesSkeleton />
                 ) : messages.length === 0 ? (
-                  <div className="py-16 text-center text-xs text-gray-400">
-                    <p className="font-semibold text-gray-600">No messages in this conversation thread yet.</p>
+                  <div className="py-16 text-center text-xs text-[#718078]">
+                    <p className="font-semibold text-[#17211D]">No messages in this conversation thread yet.</p>
                     <p className="mt-1">Send a message below or pick a template to connect with this customer.</p>
                   </div>
                 ) : (
@@ -529,16 +529,16 @@ export const InboxView: React.FC = () => {
                         className={`flex ${isOut ? 'justify-end' : 'justify-start'}`}
                       >
                         <div
-                          className={`max-w-md lg:max-w-lg rounded-2xl px-4 py-2.5 text-xs shadow-sm ${
+                          className={`max-w-md lg:max-w-lg rounded-2xl px-4 py-2.5 text-xs shadow-xs ${
                             isOut
                               ? isFailed
-                                ? 'bg-rose-50 text-gray-900 rounded-tr-none border border-rose-200'
-                                : 'bg-[#DCF8C6] text-gray-900 rounded-tr-none'
-                              : 'bg-white text-gray-900 rounded-tl-none border border-gray-100'
+                                ? 'bg-rose-50 text-[#17211D] rounded-tr-none border border-rose-200'
+                                : 'bg-[#E8F9EF] text-[#17211D] rounded-tr-none border border-[#CBEAD7]'
+                              : 'bg-white text-[#17211D] rounded-tl-none border border-[#DCEFE4]'
                           }`}
                         >
                           {/* Media caption or body */}
-                          <p className="whitespace-pre-wrap leading-relaxed text-gray-800">{msg.content}</p>
+                          <p className="whitespace-pre-wrap leading-relaxed text-[#17211D]">{msg.content}</p>
 
                           {/* Error explanation if failed */}
                           {isFailed && msg.error_message && (
@@ -549,7 +549,7 @@ export const InboxView: React.FC = () => {
                           )}
 
                           {/* Timestamp & Status Icon */}
-                          <div className="flex items-center justify-end space-x-1 mt-1 text-[10px] text-gray-400">
+                          <div className="flex items-center justify-end space-x-1 mt-1 text-[10px] text-[#718078]">
                             <span>
                               {new Date(msg.created_at).toLocaleTimeString([], {
                                 hour: '2-digit',
@@ -561,13 +561,13 @@ export const InboxView: React.FC = () => {
                                 {msg.status === 'READ' ? (
                                   <CheckCheck className="w-3.5 h-3.5 text-blue-500 inline" />
                                 ) : msg.status === 'DELIVERED' ? (
-                                  <CheckCheck className="w-3.5 h-3.5 text-gray-500 inline" />
+                                  <CheckCheck className="w-3.5 h-3.5 text-[#16A765] inline" />
                                 ) : msg.status === 'SENT' ? (
-                                  <Check className="w-3.5 h-3.5 text-gray-500 inline" />
+                                  <Check className="w-3.5 h-3.5 text-[#718078] inline" />
                                 ) : msg.status === 'FAILED' ? (
                                   <AlertCircle className="w-3.5 h-3.5 text-rose-500 inline" />
                                 ) : (
-                                  <Clock className="w-3.5 h-3.5 text-gray-400 inline" />
+                                  <Clock className="w-3.5 h-3.5 text-[#718078] inline" />
                                 )}
                               </span>
                             )}
@@ -581,14 +581,14 @@ export const InboxView: React.FC = () => {
               </div>
 
               {/* Reply Bar */}
-              <form onSubmit={handleSendMessage} className="p-3 bg-white border-t border-gray-200 flex items-center space-x-2">
+              <form onSubmit={handleSendMessage} className="p-3.5 bg-white border-t border-[#DCEFE4] flex items-center space-x-2">
                 <button
                   type="button"
                   onClick={handleOpenTemplatesModal}
-                  className="p-2 text-gray-500 hover:text-emerald-700 rounded-xl hover:bg-emerald-50 transition-colors"
+                  className="p-2 text-[#16A765] hover:text-[#075E54] rounded-xl hover:bg-[#E8F9EF] transition-colors cursor-pointer"
                   title="Send Pre-Approved Meta Template"
                 >
-                  <FileCode className="w-4 h-4 text-emerald-600" />
+                  <FileCode className="w-4 h-4" />
                 </button>
 
                 <input
@@ -600,13 +600,13 @@ export const InboxView: React.FC = () => {
                   }
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  className="flex-1 py-2 px-3.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all"
+                  className="flex-1 py-2 px-3.5 text-xs bg-[#F5FBF7] border border-[#DCEFE4] rounded-xl text-[#17211D] focus:outline-none focus:border-[#16A765] focus:bg-white transition-all"
                 />
 
                 <button
                   type="submit"
                   disabled={sending || !replyText.trim()}
-                  className="p-2.5 bg-[#25D366] hover:bg-[#1faa53] text-white rounded-xl shadow-sm transition-colors disabled:opacity-50"
+                  className="p-2.5 bg-[#16A765] hover:bg-[#075E54] text-white rounded-xl shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
                   title="Send via Meta Cloud API"
                 >
                   {sending ? (

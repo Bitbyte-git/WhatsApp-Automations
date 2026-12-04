@@ -26,6 +26,7 @@ import {
   Bell,
   Crown,
   ArrowRight,
+  ArrowLeft,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ConnectWhatsAppModal } from './ConnectWhatsAppModal';
@@ -34,10 +35,16 @@ import { api } from '../services/api';
 interface ClientLayoutProps {
   currentTab: string;
   setCurrentTab: (tab: string) => void;
+  hideSidebar?: boolean;
   children: React.ReactNode;
 }
 
-export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurrentTab, children }) => {
+export const ClientLayout: React.FC<ClientLayoutProps> = ({
+  currentTab,
+  setCurrentTab,
+  hideSidebar = false,
+  children,
+}) => {
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [connectModalOpen, setConnectModalOpen] = useState(false);
@@ -242,8 +249,9 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
   );
 
   return (
-    <div className="flex h-screen bg-[#F5F7F8] overflow-hidden">
+    <div className="flex h-screen bg-[#F5FBF7] overflow-hidden">
       {/* Client Desktop Sidebar */}
+      {!hideSidebar && (
       <aside className="hidden lg:flex flex-col w-64 bg-white border-r border-slate-200 shadow-xs z-30">
         {/* Brand Header */}
         <div className="flex items-center px-5 h-20 border-b border-slate-200/80 bg-white">
@@ -294,18 +302,30 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({ currentTab, setCurre
           </div>
         )}
       </aside>
+      )}
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Bar */}
         <header className="h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shrink-0 z-20">
           <div className="flex items-center space-x-3">
-            <button
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+            {hideSidebar ? (
+              <button
+                type="button"
+                onClick={() => setCurrentTab('overview')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F5FBF7] hover:bg-[#E8F9EF] border border-[#DCEFE4] text-xs font-bold text-[#075E54] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Overview</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            )}
             <span className="font-bold text-slate-700 text-xs hidden sm:inline">{clientName}</span>
           </div>
 

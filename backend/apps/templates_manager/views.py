@@ -164,6 +164,99 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         out_serializer = self.get_serializer(instance)
         return Response(out_serializer.data, status=status.HTTP_201_CREATED)
 
+    def _resolve_meta_client(self, instance):
+        account = instance.whatsapp_account or (
+            WhatsAppAccount.objects.filter(client=instance.client, connection_status='CONNECTED').first()
+            or WhatsAppAccount.objects.filter(client=instance.client).first()
+        )
+        if not account:
+            return None, None
+        meta_client = MetaCloudAPIClient(
+            phone_number_id=account.phone_number_id,
+            access_token=account.access_token,
+            waba_id=account.waba_id,
+        )
+        return account, meta_client
+
+    def update(self, request, *args, **kwargs):
+        """
+        Edits an existing template's content on Meta Cloud API and sets local status to PENDING.
+        Meta does not allow renaming or changing category/language of an existing template.
+        """
+        instance = self.get_object()
+        account, meta_client = self._resolve_meta_client(instance)
+        if not meta_client or not meta_client.is_configured:
+            return Response(
+                {'error': 'WhatsApp integration is not configured. Missing Meta credentials or WABA ID.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        body_text = request.data.get('body_text', instance.body_text)
+        header_text = request.data.get('header_text', instance.header_text)
+        footer_text = request.data.get('footer_text', instance.footer_text)
+        buttons = request.data.get('buttons', instance.buttons)
+
+        meta_id = instance.meta_template_id
+        if not meta_id:
+            # Look up Meta template ID by name & language if missing locally
+            fetched = meta_client.fetch_templates()
+            if fetched.get('success'):
+                for mt in fetched.get('templates', []):
+                    if mt.get('name') == instance.name and mt.get('language') == instance.language:
+                        meta_id = str(mt.get('id', ''))
+                        break
+
+        meta_res = meta_client.edit_template(
+            meta_template_id=meta_id,
+            category=instance.category,
+            body_text=body_text,
+            header_text=header_text,
+            footer_text=footer_text,
+            buttons=buttons,
+        )
+        if not meta_res.get('success'):
+            return Response(
+                {'error': meta_res.get('error', 'Meta rejected template edit.')},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        instance.header_text = header_text or ''
+        instance.header_type = 'TEXT' if (header_text or '').strip() else 'NONE'
+        instance.body_text = body_text
+        instance.footer_text = footer_text or ''
+        instance.buttons = buttons if isinstance(buttons, list) else instance.buttons
+        instance.meta_template_id = meta_id or instance.meta_template_id
+        instance.status = 'PENDING'
+        instance.rejection_reason = ''
+        if not instance.whatsapp_account and account:
+            instance.whatsapp_account = account
+        instance.save()
+
+        return Response(self.get_serializer(instance).data, status=status.HTTP_200_OK)
+
+    def partial_update(self, request, *args, **kwargs):
+        return self.update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        """
+        Deletes a template from Meta Cloud API first, then removes it from the local database.
+        """
+        instance = self.get_object()
+        _, meta_client = self._resolve_meta_client(instance)
+        if meta_client and meta_client.is_configured:
+            meta_res = meta_client.delete_template(
+                name=instance.name,
+                meta_template_id=instance.meta_template_id,
+            )
+            if not meta_res.get('success'):
+                return Response(
+                    {'error': meta_res.get('error', 'Failed to delete template from Meta.')},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        instance.delete()
+        return Response({'success': True, 'message': 'Template deleted from Meta and workspace.'}, status=status.HTTP_200_OK)
+
     @action(detail=True, methods=['post'])
     def send_otp(self, request, pk=None):
         """

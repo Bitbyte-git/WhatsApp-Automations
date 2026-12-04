@@ -213,6 +213,8 @@ export const api = {
   // Templates
   getTemplates: (params = '') => api.get<any>(`/templates/${params ? `?${params}` : ''}`),
   createTemplate: (data: any) => api.post<any>('/templates/', data),
+  updateTemplate: (id: number, data: any) => api.patch<any>(`/templates/${id}/`, data),
+  deleteTemplate: (id: number) => api.del<any>(`/templates/${id}/`),
   syncTemplatesFromMeta: (data: any) => api.post<any>('/templates/sync_from_meta/', data),
   sendTemplateOtp: (id: number, data: { phone_number: string; otp_code?: string }) =>
     api.post<any>(`/templates/${id}/send_otp/`, data),

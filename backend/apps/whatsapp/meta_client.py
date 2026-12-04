@@ -323,18 +323,15 @@ class MetaCloudAPIClient:
         except requests.exceptions.RequestException as e:
             return {'success': False, 'error': str(e)}
 
-    def create_template(self, name, category, language, body_text, header_text='', footer_text='', buttons=None):
+    def _build_template_components(self, category, body_text, header_text='', footer_text='', buttons=None):
         """
-        Submits a new WhatsApp message template directly to Meta Graph API for review & approval.
+        Builds Meta-compliant template components payload shared by create and edit endpoints.
         """
-        if not self.waba_id or not self.access_token:
-            return {'success': False, 'error': 'WhatsApp integration is not configured. Missing WABA ID or Access Token.'}
-
         import re
         components = []
 
         if category.upper() == 'AUTHENTICATION':
-            components = [
+            return [
                 {'type': 'BODY', 'add_security_recommendation': True},
                 {'type': 'FOOTER', 'code_expiration_minutes': 10},
                 {
@@ -346,55 +343,71 @@ class MetaCloudAPIClient:
                     }],
                 },
             ]
-        else:
-            if header_text and header_text.strip():
-                # Meta forbids emojis, asterisks, newlines, and markdown formatting in text headers
-                clean_header = re.sub(r'[\r\n\t*~_`]+', ' ', header_text)
-                # Strip non-ASCII/emojis from header to guarantee 100% Meta compliance
-                clean_header = re.sub(r'[^\x00-\x7F]+', '', clean_header).strip()[:60]
-                if clean_header:
-                    header_comp = {
-                        'type': 'HEADER',
-                        'format': 'TEXT',
-                        'text': clean_header,
-                    }
-                    if re.search(r'\{\{\d+\}\}', clean_header):
-                        header_comp['example'] = {'header_text': ['Sample Header']}
-                    components.append(header_comp)
 
-            body_comp = {
-                'type': 'BODY',
-                'text': body_text.strip()[:1024],
-            }
-            body_vars = sorted(set(re.findall(r'\{\{(\d+)\}\}', body_text or '')), key=lambda x: int(x))
-            if body_vars:
-                body_comp['example'] = {
-                    'body_text': [[f'Sample_{v}' for v in body_vars]]
+        if header_text and header_text.strip():
+            # Meta forbids emojis, asterisks, newlines, and markdown formatting in text headers
+            clean_header = re.sub(r'[\r\n\t*~_`]+', ' ', header_text)
+            clean_header = re.sub(r'[^\x00-\x7F]+', '', clean_header).strip()[:60]
+            if clean_header:
+                header_comp = {
+                    'type': 'HEADER',
+                    'format': 'TEXT',
+                    'text': clean_header,
                 }
-            components.append(body_comp)
+                if re.search(r'\{\{\d+\}\}', clean_header):
+                    header_comp['example'] = {'header_text': ['Sample Header']}
+                components.append(header_comp)
 
-            if footer_text and footer_text.strip():
+        body_comp = {
+            'type': 'BODY',
+            'text': body_text.strip()[:1024],
+        }
+        body_vars = sorted(set(re.findall(r'\{\{(\d+)\}\}', body_text or '')), key=lambda x: int(x))
+        if body_vars:
+            body_comp['example'] = {
+                'body_text': [[f'Sample_{v}' for v in body_vars]]
+            }
+        components.append(body_comp)
+
+        if footer_text and footer_text.strip():
+            components.append({
+                'type': 'FOOTER',
+                'text': footer_text.strip()[:60],
+            })
+
+        if buttons:
+            meta_buttons = []
+            for btn in buttons[:3]:
+                btn_text = (btn.get('text') if isinstance(btn, dict) else str(btn)).strip()
+                clean_btn = re.sub(r'[^\x00-\x7F]+', '', btn_text).strip()[:25]
+                if clean_btn:
+                    meta_buttons.append({
+                        'type': 'QUICK_REPLY',
+                        'text': clean_btn,
+                    })
+            if meta_buttons:
                 components.append({
-                    'type': 'FOOTER',
-                    'text': footer_text.strip()[:60],
+                    'type': 'BUTTONS',
+                    'buttons': meta_buttons,
                 })
 
-            if buttons:
-                meta_buttons = []
-                for btn in buttons[:3]:
-                    btn_text = (btn.get('text') if isinstance(btn, dict) else str(btn)).strip()
-                    # Clean button text (no emojis, max 25 chars)
-                    clean_btn = re.sub(r'[^\x00-\x7F]+', '', btn_text).strip()[:25]
-                    if clean_btn:
-                        meta_buttons.append({
-                            'type': 'QUICK_REPLY',
-                            'text': clean_btn,
-                        })
-                if meta_buttons:
-                    components.append({
-                        'type': 'BUTTONS',
-                        'buttons': meta_buttons,
-                    })
+        return components
+
+    def create_template(self, name, category, language, body_text, header_text='', footer_text='', buttons=None):
+        """
+        Submits a new WhatsApp message template directly to Meta Graph API for review & approval.
+        """
+        if not self.waba_id or not self.access_token:
+            return {'success': False, 'error': 'WhatsApp integration is not configured. Missing WABA ID or Access Token.'}
+
+        import re
+        components = self._build_template_components(
+            category=category,
+            body_text=body_text,
+            header_text=header_text,
+            footer_text=footer_text,
+            buttons=buttons,
+        )
 
         # Sanitize template name: lowercase, letters/numbers/underscores only
         safe_name = re.sub(r'[^a-z0-9_]', '_', name.strip().lower())
@@ -413,14 +426,65 @@ class MetaCloudAPIClient:
             if response.status_code in [200, 201]:
                 return {
                     'success': True,
-                    'meta_template_id': str(data.get('id', '')),
-                    'status': str(data.get('status', 'PENDING')).upper(),
-                    'category': str(data.get('category', category)).upper(),
+                    'meta_template_id': data.get('id', ''),
+                    'status': data.get('status', 'PENDING'),
+                    'category': data.get('category', category.upper()),
                     'data': data,
                 }
             err_obj = data.get('error', {})
-            error_msg = err_obj.get('error_user_msg') or err_obj.get('message') or 'Failed to submit template to Meta'
-            return {'success': False, 'error': error_msg, 'data': data}
+            err_msg = err_obj.get('error_user_msg') or err_obj.get('message') or 'Meta rejected template submission.'
+            return {'success': False, 'error': err_msg, 'data': data}
+        except requests.exceptions.RequestException as e:
+            return {'success': False, 'error': str(e)}
+
+    def edit_template(self, meta_template_id, category, body_text, header_text='', footer_text='', buttons=None):
+        """
+        Updates an existing WhatsApp template on Meta Graph API (resubmits for review).
+        """
+        if not self.access_token or not meta_template_id:
+            return {'success': False, 'error': 'Missing Meta Template ID or Access Token for editing.'}
+
+        components = self._build_template_components(
+            category=category,
+            body_text=body_text,
+            header_text=header_text,
+            footer_text=footer_text,
+            buttons=buttons,
+        )
+        url = f"{self.base_url}/{meta_template_id}"
+        try:
+            response = requests.post(url, json={'components': components}, headers=self._get_headers(), timeout=15)
+            data = response.json()
+            if response.status_code in [200, 201] and data.get('success', True):
+                return {'success': True, 'status': 'PENDING', 'data': data}
+            err_obj = data.get('error', {})
+            err_msg = err_obj.get('error_user_msg') or err_obj.get('message') or 'Meta rejected template edit.'
+            return {'success': False, 'error': err_msg, 'data': data}
+        except requests.exceptions.RequestException as e:
+            return {'success': False, 'error': str(e)}
+
+    def delete_template(self, name, meta_template_id=''):
+        """
+        Deletes a WhatsApp template from Meta Graph API under the WABA.
+        """
+        if not self.waba_id or not self.access_token:
+            return {'success': False, 'error': 'WhatsApp integration is not configured. Missing WABA ID or Access Token.'}
+
+        url = f"{self.base_url}/{self.waba_id}/message_templates"
+        params = {'name': name}
+        if meta_template_id:
+            params['hsm_id'] = meta_template_id
+        try:
+            response = requests.delete(url, params=params, headers=self._get_headers(), timeout=15)
+            data = response.json()
+            if response.status_code in [200, 201] and data.get('success', True):
+                return {'success': True, 'data': data}
+            err_obj = data.get('error', {})
+            err_msg = err_obj.get('error_user_msg') or err_obj.get('message') or 'Failed to delete template from Meta.'
+            # If template is already missing on Meta, allow local cleanup
+            if err_obj.get('code') == 100 or 'does not exist' in err_msg.lower():
+                return {'success': True, 'already_missing': True, 'data': data}
+            return {'success': False, 'error': err_msg, 'data': data}
         except requests.exceptions.RequestException as e:
             return {'success': False, 'error': str(e)}
 

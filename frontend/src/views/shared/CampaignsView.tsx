@@ -155,11 +155,19 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
 
   useEffect(() => {
     loadData();
+    // Auto-sync template statuses from Meta in background so newly approved templates appear immediately
+    api.syncTemplatesFromMeta({}).then(() => {
+      const tenantParam = activeTenantId ? `client_id=${activeTenantId}` : '';
+      return api.getTemplates(tenantParam);
+    }).then((tmplRes: any) => {
+      const list = Array.isArray(tmplRes?.data) ? tmplRes.data : (tmplRes?.results || []);
+      if (Array.isArray(list)) setTemplates(list);
+    }).catch(() => {});
   }, [activeTenantId]);
 
-  // Filter templates for current service category
+  // Filter templates strictly to Meta-APPROVED templates for the current service category
   const filteredTemplates = templates.filter(
-    (t) => t.category === serviceType && (t.status === 'APPROVED' || !t.status || t.status === 'PENDING')
+    (t) => t.category === serviceType && t.status === 'APPROVED'
   );
 
   const selectedTemplate = templates.find((t) => String(t.id) === String(selectedTemplateId));

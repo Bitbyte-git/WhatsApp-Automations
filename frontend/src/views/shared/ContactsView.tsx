@@ -10,6 +10,9 @@ import {
   Phone,
   Mail,
   Tag,
+  CheckCircle2,
+  UserX,
+  Calendar,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { Contact, Client } from '../../types';
@@ -23,9 +26,13 @@ export const ContactsView: React.FC = () => {
   const { user, activeTenantId } = useAuth();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
-  const { visibleCount, hasMore, loadingMore, sentinelRef } = useInfiniteScroll(contacts.length, 20, 20);
-  const visibleContacts = contacts.slice(0, visibleCount);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPTED_IN' | 'OPTED_OUT' | 'BLOCKED'>('ALL');
   const [search, setSearch] = useState('');
+  const filteredContacts = contacts.filter((c) =>
+    statusFilter === 'ALL' ? true : (c.status || '').toUpperCase() === statusFilter
+  );
+  const { visibleCount, hasMore, loadingMore, sentinelRef } = useInfiniteScroll(filteredContacts.length, 20, 20);
+  const visibleContacts = filteredContacts.slice(0, visibleCount);
   const [modalOpen, setModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
@@ -152,54 +159,121 @@ export const ContactsView: React.FC = () => {
     }
   };
 
+  const optedInCount = contacts.filter((c) => c.status === 'OPTED_IN').length;
+  const optedOutCount = contacts.filter((c) => c.status === 'OPTED_OUT' || c.status === 'BLOCKED').length;
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-5 w-full pb-10">
+      {/* Mint-Gradient Page Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-[#DCEFE4] bg-gradient-to-r from-[#E8F9EF] via-[#F5FBF7] to-white px-6 py-5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-gray-900 tracking-tight">Contact Management</h2>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Organize customer phone numbers, opt-in statuses, and segmentation tags per client.
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-full bg-[#E8F9EF] text-[#075E54] border border-[#CBEAD7]">
+            <Users className="w-3.5 h-3.5 text-[#16A765]" />
+            <span>Audience Directory</span>
+          </span>
+          <h2 className="text-2xl font-extrabold text-[#17211D] tracking-tight mt-2">
+            Contact Management
+          </h2>
+          <p className="text-xs text-[#718078] mt-1">
+            Organize customer WhatsApp phone numbers and opt-in statuses for your workspace.
           </p>
         </div>
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => setImportModalOpen(true)}
-            className="inline-flex items-center px-3.5 py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-xl shadow-subtle transition-colors"
+            className="inline-flex items-center px-3.5 py-2.5 text-xs font-bold text-[#17211D] bg-white border border-[#DCEFE4] hover:bg-[#F5FBF7] rounded-xl shadow-xs transition-colors cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5 mr-1.5 text-gray-500" />
+            <Upload className="w-3.5 h-3.5 mr-1.5 text-[#16A765]" />
             Import Contacts
           </button>
           <button
             onClick={() => handleOpenModal()}
-            className="inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-sm transition-colors"
+            className="inline-flex items-center px-4 py-2.5 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-sm transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4 mr-1.5" />
+            <Plus className="w-4 h-4 mr-1.5 text-[#25D366]" />
             Add Contact
           </button>
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-card flex items-center justify-between">
-        <div className="relative w-full sm:w-96">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+      {/* 3 Real Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white p-5 rounded-2xl border border-[#DCEFE4] shadow-xs flex items-center justify-between">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[#E8F9EF] text-[#16A765] flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold text-[#718078]">Total Contacts</p>
+              <p className="text-2xl font-black text-[#17211D] mt-0.5">{contacts.length}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-2xl border border-[#DCEFE4] shadow-xs flex items-center justify-between">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[#E8F9EF] text-[#16A765] flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold text-[#718078]">Opted In</p>
+              <p className="text-2xl font-black text-[#16A765] mt-0.5">{optedInCount}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-2xl border border-[#DCEFE4] shadow-xs flex items-center justify-between">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <UserX className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold text-[#718078]">Opted Out / Blocked</p>
+              <p className="text-2xl font-black text-rose-600 mt-0.5">{optedOutCount}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Search & Filter Toolbar */}
+      <div className="bg-white rounded-2xl p-3.5 border border-[#DCEFE4] shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-[#718078] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search by name, phone number, email, or notes..."
+            placeholder="Search by name, phone number, or notes..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500"
+            className="w-full pl-10 pr-3 py-2 text-xs font-medium text-[#17211D] bg-[#F5FBF7] border border-[#DCEFE4] rounded-xl focus:outline-none focus:border-[#16A765] focus:bg-white transition-colors"
           />
         </div>
-        <span className="text-xs text-gray-400 font-medium">Total: {contacts.length}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: 'ALL', label: 'All' },
+            { id: 'OPTED_IN', label: 'Opted In' },
+            { id: 'OPTED_OUT', label: 'Opted Out' },
+          ].map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => setStatusFilter(st.id as any)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                statusFilter === st.id
+                  ? 'bg-[#16A765] text-white shadow-xs'
+                  : 'bg-[#F5FBF7] text-[#17211D] border border-[#DCEFE4] hover:bg-[#E8F9EF]'
+              }`}
+            >
+              {st.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden">
+      <div className="bg-white rounded-2xl border border-[#DCEFE4] shadow-xs overflow-hidden">
         {loading ? (
-          <TableSkeleton rows={6} cols={7} />
-        ) : contacts.length === 0 ? (
+          <TableSkeleton rows={6} cols={5} />
+        ) : filteredContacts.length === 0 ? (
           <EmptyState
             title="No contacts found."
             description="Add customer phone numbers or import a contact list to start sending WhatsApp templates and campaigns."
@@ -210,41 +284,52 @@ export const ContactsView: React.FC = () => {
           <>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-gray-50 border-b border-gray-100 text-gray-500 uppercase tracking-wider font-semibold">
+                <thead className="bg-[#F5FBF7] border-b border-[#DCEFE4] text-[#17211D] font-bold">
                   <tr>
-                    <th className="py-3 px-4">Customer Name</th>
-                    <th className="py-3 px-4">WhatsApp Phone Number</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Created Date</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                    <th className="py-3.5 px-5">Customer Name</th>
+                    <th className="py-3.5 px-4">WhatsApp Phone Number</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4">Created Date</th>
+                    <th className="py-3.5 px-5 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 text-gray-700">
+                <tbody className="divide-y divide-[#E8F9EF] text-[#17211D]">
                   {visibleContacts.map((contact) => (
-                  <tr key={contact.id} className="hover:bg-gray-50/60 transition-colors">
-                    <td className="py-3.5 px-4 font-semibold text-gray-900">
-                      {contact.name || 'Unnamed Contact'}
+                  <tr key={contact.id} className="hover:bg-[#F5FBF7] transition-colors">
+                    <td className="py-3.5 px-5 font-bold text-[#17211D]">
+                      <div className="flex items-center gap-3">
+                        <span className="w-8 h-8 rounded-full bg-[#E8F9EF] text-[#075E54] border border-[#CBEAD7] flex items-center justify-center font-extrabold text-xs shrink-0 uppercase">
+                          {(contact.name || contact.phone_number || 'C').charAt(0)}
+                        </span>
+                        <span>{contact.name || 'Unnamed Contact'}</span>
+                      </div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-medium text-emerald-800">
-                      {contact.phone_number}
+                    <td className="py-3.5 px-4 font-mono font-bold text-[#075E54]">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5FBF7] border border-[#DCEFE4]">
+                        <Phone className="w-3 h-3 text-[#16A765]" />
+                        <span>{contact.phone_number}</span>
+                      </span>
                     </td>
                     <td className="py-3.5 px-4">
                       <Badge status={contact.status} />
                     </td>
-                    <td className="py-3.5 px-4 text-gray-500">
-                      {new Date(contact.created_at).toLocaleDateString()}
+                    <td className="py-3.5 px-4 text-[#718078]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-[#16A765]" />
+                        <span>{new Date(contact.created_at).toLocaleDateString('en-IN')}</span>
+                      </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right space-x-1">
+                    <td className="py-3.5 px-5 text-right space-x-1">
                       <button
                         onClick={() => handleOpenModal(contact)}
-                        className="p-1.5 text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
+                        className="p-1.5 text-[#718078] hover:text-[#075E54] hover:bg-[#E8F9EF] rounded-lg transition-colors cursor-pointer"
                         title="Edit Contact"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => handleDelete(contact.id)}
-                        className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                        className="p-1.5 text-[#718078] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                         title="Delete Contact"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -260,7 +345,7 @@ export const ContactsView: React.FC = () => {
             loadingMore={loadingMore}
             sentinelRef={sentinelRef}
             shownCount={visibleContacts.length}
-            totalCount={contacts.length}
+            totalCount={filteredContacts.length}
           />
           </>
         )}

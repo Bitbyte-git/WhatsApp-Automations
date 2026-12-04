@@ -20,6 +20,9 @@ import {
   ChevronRight,
   ChevronLeft,
   PhoneCall,
+  Edit2,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { MessageTemplate, WhatsAppAccount } from '../../types';
@@ -234,6 +237,16 @@ export const TemplatesView: React.FC = () => {
     api.syncTemplatesFromMeta({}).then(() => loadData()).catch(() => {});
   }, [activeTenantId, search, categoryFilter]);
 
+  // Automatically poll Meta every 15s while any template is PENDING so it flips to APPROVED automatically
+  useEffect(() => {
+    const hasPending = templates.some((t) => t.status === 'PENDING');
+    if (!hasPending) return;
+    const timer = setInterval(() => {
+      api.syncTemplatesFromMeta({}).then(() => loadData()).catch(() => {});
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [templates]);
+
   const handleSyncFromMeta = async () => {
     setSyncing(true);
     setSyncToast(null);
@@ -284,6 +297,78 @@ export const TemplatesView: React.FC = () => {
       // silently ignore
     } finally {
       setSyncing(false);
+    }
+  };
+
+  // Edit & Delete Template Modal State
+  const [editingTemplate, setEditingTemplate] = useState<MessageTemplate | null>(null);
+  const [editHeaderText, setEditHeaderText] = useState('');
+  const [editBodyText, setEditBodyText] = useState('');
+  const [editFooterText, setEditFooterText] = useState('');
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  const [deletingTemplate, setDeletingTemplate] = useState<MessageTemplate | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const openEditModal = (tmpl: MessageTemplate) => {
+    setEditError('');
+    setEditingTemplate(tmpl);
+    setEditHeaderText(tmpl.header_text || '');
+    setEditBodyText(tmpl.body_text || '');
+    setEditFooterText(tmpl.footer_text || '');
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTemplate) return;
+    setEditError('');
+    setEditLoading(true);
+    try {
+      const updated = await api.updateTemplate(editingTemplate.id, {
+        header_text: editHeaderText.trim(),
+        body_text: editBodyText,
+        footer_text: editFooterText.trim(),
+      });
+      setTemplates((prev) => prev.map((t) => (t.id === editingTemplate.id ? { ...t, ...updated } : t)));
+      if (selectedPreview?.id === editingTemplate.id) {
+        setSelectedPreview((prev) => (prev ? { ...prev, ...updated } : prev));
+      }
+      setEditingTemplate(null);
+      setSyncToast({
+        type: 'success',
+        text: `Template "${editingTemplate.name}" updated & resubmitted to Meta (PENDING review).`,
+      });
+      setTimeout(() => setSyncToast(null), 5000);
+    } catch (err: any) {
+      setEditError(err.message || 'Failed to update template on Meta.');
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingTemplate) return;
+    setDeleteError('');
+    setDeleteLoading(true);
+    try {
+      await api.deleteTemplate(deletingTemplate.id);
+      setTemplates((prev) => prev.filter((t) => t.id !== deletingTemplate.id));
+      if (selectedPreview?.id === deletingTemplate.id) {
+        setSelectedPreview(null);
+      }
+      const deletedName = deletingTemplate.name;
+      setDeletingTemplate(null);
+      setSyncToast({
+        type: 'success',
+        text: `Template "${deletedName}" deleted from Meta and workspace.`,
+      });
+      setTimeout(() => setSyncToast(null), 5000);
+    } catch (err: any) {
+      setDeleteError(err.message || 'Failed to delete template from Meta.');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -1550,6 +1635,31 @@ export const TemplatesView: React.FC = () => {
                           </button>
                         )}
                         <span>Created: {new Date(tmpl.created_at).toLocaleDateString()}</span>
+                        <div className="flex items-center space-x-1 pl-1 border-l border-gray-100">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditModal(tmpl);
+                            }}
+                            title="Edit Template & Resubmit to Meta"
+                            className="p-1.5 text-gray-400 hover:text-[#075E54] hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteError('');
+                              setDeletingTemplate(tmpl);
+                            }}
+                            title="Delete Template from Meta"
+                            className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1687,6 +1797,145 @@ export const TemplatesView: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Edit Template Modal */}
+      <Modal
+        isOpen={Boolean(editingTemplate)}
+        onClose={() => !editLoading && setEditingTemplate(null)}
+        title={`Edit Template: ${editingTemplate?.name || ''}`}
+      >
+        <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
+          <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[#075E54] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-bold font-mono">{editingTemplate?.name}</span>
+              <span className="ml-2 text-[10px] px-2 py-0.5 rounded bg-white border border-emerald-200 font-bold">
+                {editingTemplate?.category} • {editingTemplate?.language}
+              </span>
+            </div>
+            <span className="text-[10px] font-semibold">Editing resubmits to Meta (1–5 min review)</span>
+          </div>
+
+          {editError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+              {editError}
+            </div>
+          )}
+
+          {editingTemplate?.category !== 'AUTHENTICATION' && (
+            <div>
+              <label className="block font-bold text-gray-700 uppercase tracking-wider mb-1">
+                Header Text (Optional)
+              </label>
+              <input
+                type="text"
+                value={editHeaderText}
+                onChange={(e) => setEditHeaderText(e.target.value)}
+                maxLength={60}
+                placeholder="Optional short header..."
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="block font-bold text-gray-700 uppercase tracking-wider mb-1">
+              Body Text *
+            </label>
+            <textarea
+              required
+              rows={7}
+              value={editBodyText}
+              onChange={(e) => setEditBodyText(e.target.value)}
+              maxLength={1024}
+              placeholder="Template body with {{1}}, {{2}} variables..."
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54] font-sans leading-relaxed"
+            />
+            <p className="text-[10px] text-gray-400 mt-1">
+              Keep variables like <code className="font-mono">{'{{1}}'}</code> and avoid starting/ending directly with a variable.
+            </p>
+          </div>
+
+          {editingTemplate?.category !== 'AUTHENTICATION' && (
+            <div>
+              <label className="block font-bold text-gray-700 uppercase tracking-wider mb-1">
+                Footer Text (Optional)
+              </label>
+              <input
+                type="text"
+                value={editFooterText}
+                onChange={(e) => setEditFooterText(e.target.value)}
+                maxLength={60}
+                placeholder="Optional short footer..."
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+              />
+            </div>
+          )}
+
+          <div className="pt-2 flex justify-end space-x-2">
+            <button
+              type="button"
+              disabled={editLoading}
+              onClick={() => setEditingTemplate(null)}
+              className="px-4 py-2 border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50 font-semibold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={editLoading}
+              className="px-4 py-2 bg-[#075E54] hover:bg-[#064E3B] text-white rounded-xl font-bold disabled:opacity-50 cursor-pointer"
+            >
+              {editLoading ? 'Submitting to Meta...' : 'Save & Resubmit to Meta'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Confirm Delete Template Modal */}
+      <Modal
+        isOpen={Boolean(deletingTemplate)}
+        onClose={() => !deleteLoading && setDeletingTemplate(null)}
+        title="Delete Meta Template"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-start space-x-3 text-rose-900">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-sm text-rose-950">
+                Delete <span className="font-mono">{deletingTemplate?.name}</span>?
+              </p>
+              <p className="mt-1 text-rose-800">
+                This will permanently remove this template from both your workspace and <strong>Meta WhatsApp Cloud API</strong>. This action cannot be undone.
+              </p>
+            </div>
+          </div>
+
+          {deleteError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+              {deleteError}
+            </div>
+          )}
+
+          <div className="flex justify-end space-x-2 pt-1">
+            <button
+              type="button"
+              disabled={deleteLoading}
+              onClick={() => setDeletingTemplate(null)}
+              className="px-4 py-2 border border-gray-200 rounded-xl text-gray-700 hover:bg-gray-50 font-semibold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleteLoading}
+              onClick={handleConfirmDelete}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold disabled:opacity-50 cursor-pointer"
+            >
+              {deleteLoading ? 'Deleting...' : 'Delete'}
+            </button>
+          </div>
+        </div>
       </Modal>
 
       {/* Success Modal - Replaces browser alert */}

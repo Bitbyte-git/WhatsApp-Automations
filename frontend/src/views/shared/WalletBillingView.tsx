@@ -168,15 +168,21 @@ export const WalletBillingView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-5 w-full pb-10">
+      {/* Mint-Gradient Page Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-[#DCEFE4] bg-gradient-to-r from-[#E8F9EF] via-[#F5FBF7] to-white px-6 py-5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-gray-900 tracking-tight">Wallet &amp; Credits</h2>
-          <p className="text-xs text-gray-500 mt-0.5">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-full bg-[#E8F9EF] text-[#075E54] border border-[#CBEAD7]">
+            <Wallet className="w-3.5 h-3.5 text-[#16A765]" />
+            <span>Billing &amp; Credits</span>
+          </span>
+          <h2 className="text-2xl font-extrabold text-[#17211D] tracking-tight mt-2">
+            Wallet &amp; Plans
+          </h2>
+          <p className="text-xs text-[#718078] mt-1">
             {isSuperAdmin
               ? 'Manage client prepaid credits, selling rates, and Bit Byte Admin profit breakdown.'
-              : 'Available prepaid credit balance, your plan rates, and message usage ledger.'}
+              : 'Available prepaid credit balance, your WhatsApp messaging rates, and message usage ledger.'}
           </p>
         </div>
         {isSuperAdmin && (
@@ -186,9 +192,9 @@ export const WalletBillingView: React.FC = () => {
               setReferenceId('');
               setModalOpen(true);
             }}
-            className="inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-sm transition-colors cursor-pointer"
+            className="inline-flex items-center px-4 py-2.5 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl shadow-sm transition-colors cursor-pointer self-start sm:self-auto"
           >
-            <Plus className="w-4 h-4 mr-1.5" />
+            <Plus className="w-4 h-4 mr-1.5 text-[#25D366]" />
             Add Credit to Client
           </button>
         )}
@@ -245,25 +251,27 @@ export const WalletBillingView: React.FC = () => {
       )}
 
       {/* Wallet Balance Hero Card */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="md:col-span-1 bg-gradient-to-tr from-[#075E54] to-[#064E3B] rounded-2xl p-6 text-white shadow-card flex flex-col justify-between">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="md:col-span-1 bg-gradient-to-br from-[#075E54] via-[#0B6E5C] to-[#16A765] rounded-2xl p-6 text-white shadow-sm border border-[#16A765]/30 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-emerald-200">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-100">
                 Available Credit Balance
               </span>
-              <Wallet className="w-5 h-5 text-[#25D366]" />
+              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+                <Wallet className="w-4 h-4 text-[#25D366]" />
+              </div>
             </div>
-            <h3 className="text-3xl font-extrabold mt-3 tracking-tight">
+            <h3 className="text-3xl font-black mt-3 tracking-tight">
               ₹{balanceNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </h3>
-            <p className="text-[11px] text-emerald-100/80 mt-1">
+            <p className="text-[11px] text-emerald-100/90 mt-1">
               Currency: {wallet?.currency || 'INR'} • Auto-deducted per message
             </p>
           </div>
 
-          <div className="pt-5 border-t border-emerald-600/50 mt-6 flex items-center justify-between gap-2">
-            <span className="text-xs text-emerald-100 truncate">
+          <div className="pt-5 border-t border-white/15 mt-6 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-emerald-50 truncate">
               {wallet?.client_name || user?.client_details?.name || 'Bit Byte Workspace'}
             </span>
             {isSuperAdmin ? (
@@ -274,7 +282,7 @@ export const WalletBillingView: React.FC = () => {
                 + Add Credit
               </button>
             ) : (
-              <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-white/10 text-emerald-100 shrink-0">
+              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0">
                 Admin Top-Up
               </span>
             )}
@@ -282,101 +290,113 @@ export const WalletBillingView: React.FC = () => {
         </div>
 
         {/* Client Pricing Card / Admin Rate Dropdown Selector */}
-        <div className="md:col-span-2 bg-white rounded-2xl p-6 border border-gray-100 shadow-card flex flex-col justify-between">
+        <div className="md:col-span-2 bg-white rounded-2xl p-6 border border-[#DCEFE4] shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-              <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
-                {isSuperAdmin ? 'Admin Client Rate Settings (Dropdown)' : 'Your WhatsApp Messaging Rates (per message)'}
+              <h3 className="text-sm font-extrabold text-[#17211D]">
+                {isSuperAdmin ? 'Admin Client Rate Settings' : 'Your WhatsApp Messaging Rates (per message)'}
               </h3>
               {isSuperAdmin && rateSavedMsg && (
-                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200">
+                <span className="text-[11px] font-bold text-[#075E54] bg-[#E8F9EF] px-2.5 py-0.5 rounded-lg border border-[#CBEAD7]">
                   {rateSavedMsg}
                 </span>
               )}
             </div>
-            <p className="text-xs text-gray-500 mb-4">
+            <p className="text-xs text-[#718078] mb-4">
               {isSuperAdmin
                 ? 'Select default client selling rate per message. Changes apply immediately to all clients using default pricing.'
                 : 'Credits deducted from your balance per delivered WhatsApp Cloud API message.'}
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <span className="text-[11px] font-semibold text-emerald-800 uppercase">Marketing</span>
+              <div className="p-3.5 bg-[#F5FBF7] rounded-xl border border-[#DCEFE4]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#075E54] uppercase">
+                  <span className="w-2 h-2 rounded-full bg-[#16A765]" />
+                  <span>Marketing</span>
+                </span>
                 {isSuperAdmin ? (
                   <select
                     disabled={savingRates}
                     value={defaultRates.MARKETING}
                     onChange={(e) => handleDefaultRateChange('MARKETING', e.target.value)}
-                    className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-emerald-200 rounded-lg text-sm font-bold text-gray-900 focus:outline-none focus:border-emerald-600 cursor-pointer"
+                    className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-[#CBEAD7] rounded-lg text-sm font-bold text-[#17211D] focus:outline-none focus:border-[#16A765] cursor-pointer"
                   >
                     <option value="0.90">₹0.90</option>
                     <option value="1.00">₹1.00 (Default)</option>
                     <option value="1.15">₹1.15</option>
                   </select>
                 ) : (
-                  <p className="text-lg font-bold text-gray-900 mt-1">₹{parseFloat(rates.MARKETING).toFixed(2)}</p>
+                  <p className="text-lg font-black text-[#17211D] mt-1.5">₹{parseFloat(rates.MARKETING).toFixed(2)}</p>
                 )}
-                <p className="text-[10px] text-gray-400 mt-1">Promotional campaigns</p>
+                <p className="text-[10px] text-[#718078] mt-1">Promotional campaigns</p>
               </div>
-              <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <span className="text-[11px] font-semibold text-blue-800 uppercase">Utility</span>
+              <div className="p-3.5 bg-[#F5FBF7] rounded-xl border border-[#DCEFE4]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-700 uppercase">
+                  <span className="w-2 h-2 rounded-full bg-sky-400" />
+                  <span>Utility</span>
+                </span>
                 {isSuperAdmin ? (
                   <select
                     disabled={savingRates}
                     value={defaultRates.UTILITY}
                     onChange={(e) => handleDefaultRateChange('UTILITY', e.target.value)}
-                    className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-sm font-bold text-gray-900 focus:outline-none focus:border-blue-600 cursor-pointer"
+                    className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-sky-200 rounded-lg text-sm font-bold text-[#17211D] focus:outline-none focus:border-sky-600 cursor-pointer"
                   >
                     <option value="0.16">₹0.16</option>
                     <option value="0.25">₹0.25 (Default)</option>
                     <option value="0.30">₹0.30</option>
                   </select>
                 ) : (
-                  <p className="text-lg font-bold text-gray-900 mt-1">₹{parseFloat(rates.UTILITY).toFixed(2)}</p>
+                  <p className="text-lg font-black text-[#17211D] mt-1.5">₹{parseFloat(rates.UTILITY).toFixed(2)}</p>
                 )}
-                <p className="text-[10px] text-gray-400 mt-1">Orders &amp; alerts</p>
+                <p className="text-[10px] text-[#718078] mt-1">Orders &amp; alerts</p>
               </div>
-              <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <span className="text-[11px] font-semibold text-amber-800 uppercase">Authentication</span>
+              <div className="p-3.5 bg-[#F5FBF7] rounded-xl border border-[#DCEFE4]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 uppercase">
+                  <span className="w-2 h-2 rounded-full bg-amber-400" />
+                  <span>Auth / OTP</span>
+                </span>
                 {isSuperAdmin ? (
                   <select
                     disabled={savingRates}
                     value={defaultRates.AUTHENTICATION}
                     onChange={(e) => handleDefaultRateChange('AUTHENTICATION', e.target.value)}
-                    className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-amber-200 rounded-lg text-sm font-bold text-gray-900 focus:outline-none focus:border-amber-600 cursor-pointer"
+                    className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-amber-200 rounded-lg text-sm font-bold text-[#17211D] focus:outline-none focus:border-amber-600 cursor-pointer"
                   >
                     <option value="0.16">₹0.16</option>
                     <option value="0.25">₹0.25 (Default)</option>
                     <option value="0.30">₹0.30</option>
                   </select>
                 ) : (
-                  <p className="text-lg font-bold text-gray-900 mt-1">₹{parseFloat(rates.AUTHENTICATION).toFixed(2)}</p>
+                  <p className="text-lg font-black text-[#17211D] mt-1.5">₹{parseFloat(rates.AUTHENTICATION).toFixed(2)}</p>
                 )}
-                <p className="text-[10px] text-gray-400 mt-1">OTP verification</p>
+                <p className="text-[10px] text-[#718078] mt-1">OTP verification</p>
               </div>
-              <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <span className="text-[11px] font-semibold text-purple-800 uppercase">Service</span>
+              <div className="p-3.5 bg-[#F5FBF7] rounded-xl border border-[#DCEFE4]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-purple-700 uppercase">
+                  <span className="w-2 h-2 rounded-full bg-purple-400" />
+                  <span>Service</span>
+                </span>
                 {isSuperAdmin ? (
                   <select
                     disabled={savingRates}
                     value={defaultRates.SERVICE}
                     onChange={(e) => handleDefaultRateChange('SERVICE', e.target.value)}
-                    className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-sm font-bold text-gray-900 focus:outline-none focus:border-purple-600 cursor-pointer"
+                    className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-sm font-bold text-[#17211D] focus:outline-none focus:border-purple-600 cursor-pointer"
                   >
                     <option value="0.46">₹0.46</option>
                     <option value="0.50">₹0.50 (Default)</option>
                     <option value="0.60">₹0.60</option>
                   </select>
                 ) : (
-                  <p className="text-lg font-bold text-gray-900 mt-1">₹{parseFloat(rates.SERVICE).toFixed(2)}</p>
+                  <p className="text-lg font-black text-[#17211D] mt-1.5">₹{parseFloat(rates.SERVICE).toFixed(2)}</p>
                 )}
-                <p className="text-[10px] text-gray-400 mt-1">Live chat &amp; support</p>
+                <p className="text-[10px] text-[#718078] mt-1">Live chat &amp; support</p>
               </div>
             </div>
           </div>
 
           {!isSuperAdmin && (
-            <div className="mt-4 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+            <div className="mt-4 p-3 rounded-xl bg-[#E8F9EF]/70 border border-[#CBEAD7] text-[11px] text-[#075E54] flex flex-wrap items-center justify-between gap-2">
               <span>
                 <strong>Need to add credits?</strong> Contact Bit Byte Technologies Admin after payment to top up your account instantly.
               </span>
@@ -387,40 +407,42 @@ export const WalletBillingView: React.FC = () => {
       </div>
 
       {/* Granular Usage Records Breakdown */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-card">
-        <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-1">
+      <div className="bg-white rounded-2xl p-6 border border-[#DCEFE4] shadow-xs">
+        <h3 className="text-sm font-extrabold text-[#17211D] mb-1">
           {isSuperAdmin ? 'Admin Dual-Cost Usage Audit (Client vs Meta)' : 'Message Usage Audit'}
         </h3>
-        <p className="text-xs text-gray-500 mb-4">
+        <p className="text-xs text-[#718078] mb-4">
           {isSuperAdmin
             ? 'Tracks real Meta charges versus client selling price and Bit Byte profit per message.'
             : 'Per-message credit deductions across your Marketing, Utility, Auth, and Service activity.'}
         </p>
 
         {usageRecords.length === 0 ? (
-          <p className="text-xs text-gray-400 py-6 text-center">No message usage records recorded yet.</p>
+          <p className="text-xs text-[#718078] py-6 text-center rounded-xl bg-[#F5FBF7] border border-dashed border-[#DCEFE4]">
+            No message usage records recorded yet.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50 border-b border-gray-100 text-gray-500 font-semibold uppercase">
+              <thead className="bg-[#F5FBF7] border-b border-[#DCEFE4] text-[#17211D] font-bold">
                 <tr>
-                  <th className="py-2.5 px-3">Date</th>
-                  {isSuperAdmin && <th className="py-2.5 px-3">Client</th>}
-                  <th className="py-2.5 px-3">Category</th>
-                  {isSuperAdmin && <th className="py-2.5 px-3">Meta Cost (Real)</th>}
-                  {isSuperAdmin && <th className="py-2.5 px-3">Bit Byte Profit</th>}
-                  <th className="py-2.5 px-3 text-right">Amount Charged</th>
+                  <th className="py-3 px-4">Date</th>
+                  {isSuperAdmin && <th className="py-3 px-4">Client</th>}
+                  <th className="py-3 px-4">Category</th>
+                  {isSuperAdmin && <th className="py-3 px-4">Meta Cost (Real)</th>}
+                  {isSuperAdmin && <th className="py-3 px-4">Bit Byte Profit</th>}
+                  <th className="py-3 px-4 text-right">Amount Charged</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-[#E8F9EF]">
                 {usageRecords.slice(0, 15).map((r) => (
-                  <tr key={r.id}>
-                    <td className="py-2 px-3 text-gray-500">{new Date(r.created_at).toLocaleString()}</td>
-                    {isSuperAdmin && <td className="py-2 px-3 font-semibold text-gray-800">{r.client_name || `#${r.client}`}</td>}
-                    <td className="py-2 px-3 font-semibold text-gray-800">{r.category}</td>
-                    {isSuperAdmin && <td className="py-2 px-3 text-amber-700 font-semibold">₹{parseFloat(String(r.meta_cost || 0)).toFixed(2)}</td>}
-                    {isSuperAdmin && <td className="py-2 px-3 text-emerald-700 font-bold">+₹{parseFloat(String(r.platform_fee || 0)).toFixed(2)}</td>}
-                    <td className="py-2 px-3 text-right font-bold text-gray-900">
+                  <tr key={r.id} className="hover:bg-[#F5FBF7] transition-colors">
+                    <td className="py-2.5 px-4 text-[#718078]">{new Date(r.created_at).toLocaleString('en-IN')}</td>
+                    {isSuperAdmin && <td className="py-2.5 px-4 font-semibold text-[#17211D]">{r.client_name || `#${r.client}`}</td>}
+                    <td className="py-2.5 px-4 font-semibold text-[#17211D]">{r.category}</td>
+                    {isSuperAdmin && <td className="py-2.5 px-4 text-amber-700 font-semibold">₹{parseFloat(String(r.meta_cost || 0)).toFixed(2)}</td>}
+                    {isSuperAdmin && <td className="py-2.5 px-4 text-[#16A765] font-bold">+₹{parseFloat(String(r.platform_fee || 0)).toFixed(2)}</td>}
+                    <td className="py-2.5 px-4 text-right font-extrabold text-[#17211D]">
                       ₹{parseFloat(String(r.total_cost)).toFixed(2)}
                     </td>
                   </tr>
@@ -432,10 +454,10 @@ export const WalletBillingView: React.FC = () => {
       </div>
 
       {/* Recent Transactions List */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden">
-        <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">Transaction Ledger</h3>
-          <span className="text-xs text-gray-400">Total: {transactions.length}</span>
+      <div className="bg-white rounded-2xl border border-[#DCEFE4] shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-[#DCEFE4] bg-[#F5FBF7]/60 flex items-center justify-between">
+          <h3 className="text-sm font-extrabold text-[#17211D]">Transaction Ledger</h3>
+          <span className="text-xs font-bold text-[#718078]">Total: {transactions.length}</span>
         </div>
 
         {transactions.length === 0 ? (
@@ -452,7 +474,7 @@ export const WalletBillingView: React.FC = () => {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50 border-b border-gray-100 text-gray-500 font-semibold uppercase">
+              <thead className="bg-[#F5FBF7] border-b border-[#DCEFE4] text-[#17211D] font-bold">
                 <tr>
                   <th className="py-3 px-4">Transaction Details</th>
                   <th className="py-3 px-4">Type</th>
