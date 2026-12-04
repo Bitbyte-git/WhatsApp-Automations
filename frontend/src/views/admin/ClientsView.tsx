@@ -14,6 +14,8 @@ import {
   Lock,
   Eye,
   EyeOff,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { Client } from '../../types';
@@ -28,6 +30,9 @@ export const ClientsView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [deletingClient, setDeletingClient] = useState<Client | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
   // Form State (matches self-registration flow for direct client onboarding)
@@ -84,6 +89,25 @@ export const ClientsView: React.FC = () => {
       handleOpenModal();
     }
   }, []);
+
+  const handleConfirmDeleteClient = async () => {
+    if (!deletingClient) return;
+    setDeleteError('');
+    setDeleteLoading(true);
+    try {
+      await api.deleteClient(deletingClient.id);
+      const deletedName = deletingClient.name;
+      setDeletingClient(null);
+      setSuccessMsg(`Client "${deletedName}" permanently deleted from database.`);
+      setTimeout(() => setSuccessMsg(''), 5000);
+      loadClients();
+      window.dispatchEvent(new Event('bitbyte-clients-updated'));
+    } catch (err: any) {
+      setDeleteError(err.message || 'Failed to delete client.');
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
 
   const handleQuickRecharge = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -280,10 +304,10 @@ export const ClientsView: React.FC = () => {
       </div>
 
       {/* Clients Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden">
+      <div className="bg-white rounded-2xl border border-[#DCEFE4] shadow-xs overflow-hidden">
         {loading ? (
-          <div className="py-16 text-center text-xs text-gray-500">
-            <div className="inline-block w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin mb-2" />
+          <div className="py-16 text-center text-xs text-[#718078]">
+            <div className="inline-block w-6 h-6 border-2 border-[#16A765] border-t-transparent rounded-full animate-spin mb-2" />
             <p>Loading client records...</p>
           </div>
         ) : clients.length === 0 ? (
@@ -296,49 +320,51 @@ export const ClientsView: React.FC = () => {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50 border-b border-gray-100 text-gray-500 uppercase tracking-wider font-semibold">
+              <thead className="bg-[#F5FBF7] border-b border-[#DCEFE4] text-[#17211D] uppercase tracking-wider font-bold text-[11px]">
                 <tr>
-                  <th className="py-3 px-4">Business / Client Name</th>
-                  <th className="py-3 px-4">Contact Info</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">WhatsApp Accounts</th>
-                  <th className="py-3 px-4">Wallet Balance</th>
-                  <th className="py-3 px-4">Registration Date</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-5">Business / Client Name</th>
+                  <th className="py-3.5 px-5">Contact Info</th>
+                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-4 text-center">Accounts</th>
+                  <th className="py-3.5 px-4">Wallet Balance</th>
+                  <th className="py-3.5 px-4">Registered</th>
+                  <th className="py-3.5 px-5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-gray-700">
+              <tbody className="divide-y divide-[#E8F9EF] text-[#17211D]">
                 {clients.map((c) => (
-                  <tr key={c.id} className="hover:bg-gray-50/60 transition-colors">
-                    <td className="py-3.5 px-4 font-semibold text-gray-900">
-                      <div>{c.name}</div>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-[10px] text-gray-400 font-mono">Tenant ID: #{c.id}</span>
-                        <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold">
-                          <Users className="w-2.5 h-2.5" />
-                          {(c as any).users_count ?? 0} login
+                  <tr key={c.id} className="hover:bg-[#F5FBF7] transition-colors">
+                    <td className="py-4 px-5">
+                      <div className="font-bold text-[13px] text-[#17211D] leading-snug">{c.name}</div>
+                      <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                        <span className="text-[10px] text-[#718078] font-mono bg-[#F5FBF7] border border-[#DCEFE4] px-1.5 py-0.5 rounded whitespace-nowrap">
+                          ID #{c.id}
                         </span>
                         {c.effective_rates && (
-                          <span className="text-[10px] text-slate-500 font-medium">
-                            M:₹{c.effective_rates.MARKETING} · U:₹{c.effective_rates.UTILITY} · S:₹{c.effective_rates.SERVICE}
+                          <span className="text-[10px] text-[#075E54] font-semibold bg-[#E8F9EF] border border-[#CBEAD7] px-2 py-0.5 rounded whitespace-nowrap">
+                            M: ₹{c.effective_rates.MARKETING} · U: ₹{c.effective_rates.UTILITY} · S: ₹{c.effective_rates.SERVICE}
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
-                      <div>{c.company_email}</div>
-                      {c.phone_number && <div className="text-[11px] text-gray-400">{c.phone_number}</div>}
+                    <td className="py-4 px-5">
+                      <div className="font-medium text-[#17211D] whitespace-nowrap">{c.company_email}</div>
+                      {c.phone_number && (
+                        <div className="text-[11px] text-[#718078] font-mono mt-0.5 whitespace-nowrap">
+                          {c.phone_number}
+                        </div>
+                      )}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-4 px-4 whitespace-nowrap">
                       <Badge status={c.status} />
                     </td>
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center space-x-1 font-medium">
-                        <Smartphone className="w-3.5 h-3.5 text-gray-400" />
+                    <td className="py-4 px-4 text-center whitespace-nowrap">
+                      <div className="inline-flex items-center justify-center gap-1.5 font-bold text-[#17211D] bg-[#F5FBF7] border border-[#DCEFE4] px-2.5 py-1 rounded-lg">
+                        <Smartphone className="w-3.5 h-3.5 text-[#16A765]" />
                         <span>{c.accounts_count ?? 0}</span>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 font-bold text-gray-900">
+                    <td className="py-4 px-4 font-extrabold text-[#17211D] whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <span>₹{parseFloat(String(c.wallet_balance || 0)).toFixed(2)}</span>
                         <button
@@ -352,7 +378,7 @@ export const ClientsView: React.FC = () => {
                             setShowRechargePassword(false);
                             setRechargeError('');
                           }}
-                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
+                          className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-bold text-[#075E54] bg-[#E8F9EF] hover:bg-[#d7f4e4] border border-[#CBEAD7] rounded-md transition-colors cursor-pointer"
                           title="Quick wallet top-up"
                         >
                           <Wallet className="w-2.5 h-2.5" />
@@ -360,28 +386,41 @@ export const ClientsView: React.FC = () => {
                         </button>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-gray-500">
-                      {new Date(c.created_at).toLocaleDateString()}
+                    <td className="py-4 px-4 text-[#718078] whitespace-nowrap">
+                      {new Date(c.created_at).toLocaleDateString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 text-right space-x-2">
-                      <button
-                        onClick={() => handleOpenModal(c)}
-                        className="p-1.5 text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
-                        title="Edit Client"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleToggleStatus(c.id)}
-                        className={`p-1.5 rounded-lg transition-colors ${
-                          c.status === 'ACTIVE'
-                            ? 'text-gray-400 hover:text-amber-600 hover:bg-amber-50'
-                            : 'text-gray-400 hover:text-emerald-600 hover:bg-emerald-50'
-                        }`}
-                        title={c.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                      >
-                        {c.status === 'ACTIVE' ? <XCircle className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
-                      </button>
+                    <td className="py-4 px-5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenModal(c)}
+                          className="p-1.5 text-[#718078] hover:text-[#075E54] hover:bg-[#E8F9EF] rounded-lg transition-colors cursor-pointer"
+                          title="Edit Client"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleToggleStatus(c.id)}
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                            c.status === 'ACTIVE'
+                              ? 'text-[#718078] hover:text-amber-600 hover:bg-amber-50'
+                              : 'text-[#718078] hover:text-[#16A765] hover:bg-[#E8F9EF]'
+                          }`}
+                          title={c.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                        >
+                          {c.status === 'ACTIVE' ? <XCircle className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError('');
+                            setDeletingClient(c);
+                          }}
+                          className="p-1.5 text-[#718078] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          title="Delete Client Permanently"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -767,6 +806,52 @@ export const ClientsView: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Confirm Delete Client Modal */}
+      <Modal
+        isOpen={Boolean(deletingClient)}
+        onClose={() => !deleteLoading && setDeletingClient(null)}
+        title="Delete Client Permanently"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-start space-x-3 text-rose-900">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-sm text-rose-950">
+                Delete {deletingClient?.name}?
+              </p>
+              <p className="mt-1 text-rose-800">
+                This will permanently remove <strong>{deletingClient?.name}</strong>, their login accounts, wallet, contacts, and campaign records from the database. This action cannot be undone.
+              </p>
+            </div>
+          </div>
+
+          {deleteError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+              {deleteError}
+            </div>
+          )}
+
+          <div className="flex justify-end space-x-2 pt-1">
+            <button
+              type="button"
+              disabled={deleteLoading}
+              onClick={() => setDeletingClient(null)}
+              className="px-4 py-2 border border-gray-200 rounded-xl text-gray-700 hover:bg-gray-50 font-semibold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleteLoading}
+              onClick={handleConfirmDeleteClient}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold disabled:opacity-50 cursor-pointer"
+            >
+              {deleteLoading ? 'Deleting...' : 'Delete Client'}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

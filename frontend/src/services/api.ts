@@ -138,6 +138,7 @@ export const api = {
   getClients: (params = '') => api.get<any>(`/clients/${params ? `?${params}` : ''}`),
   createClient: (data: any) => api.post<any>('/clients/', data),
   updateClient: (id: number, data: any) => api.patch<any>(`/clients/${id}/`, data),
+  deleteClient: (id: number) => api.del<any>(`/clients/${id}/`),
   toggleClientStatus: (id: number) => api.post<any>(`/clients/${id}/toggle_status/`),
 
   // WhatsApp Accounts

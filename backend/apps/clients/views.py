@@ -45,6 +45,31 @@ class ClientViewSet(viewsets.ModelViewSet):
         client.save(update_fields=['status'])
         return Response({'id': client.id, 'status': client.status, 'message': f'Client status changed to {client.status}'})
 
+    def destroy(self, request, *args, **kwargs):
+        """
+        Permanently deletes a tenant client and its non-superadmin user logins from the database.
+        """
+        client = self.get_object()
+        if request.user.client_id == client.id:
+            return Response(
+                {'error': 'Cannot delete your own primary Superadmin organization.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        from django.db import transaction
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+
+        client_name = client.name
+        with transaction.atomic():
+            User.objects.filter(client=client).exclude(role='SUPERADMIN').delete()
+            client.delete()
+
+        return Response(
+            {'success': True, 'message': f'Client "{client_name}" permanently deleted from database.'},
+            status=status.HTTP_200_OK,
+        )
+
 
 class ClientMembershipViewSet(viewsets.ModelViewSet):
     serializer_class = ClientMembershipSerializer
