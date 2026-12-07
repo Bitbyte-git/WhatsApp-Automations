@@ -322,9 +322,11 @@ export const TemplatesView: React.FC = () => {
 
   // Edit & Delete Template Modal State
   const [editingTemplate, setEditingTemplate] = useState<MessageTemplate | null>(null);
+  const [editHeaderType, setEditHeaderType] = useState<'NONE' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'>('NONE');
   const [editHeaderText, setEditHeaderText] = useState('');
   const [editBodyText, setEditBodyText] = useState('');
   const [editFooterText, setEditFooterText] = useState('');
+  const [editButtons, setEditButtons] = useState<Array<{ type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER'; text: string; url?: string; phone_number?: string }>>([]);
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState('');
 
@@ -335,9 +337,12 @@ export const TemplatesView: React.FC = () => {
   const openEditModal = (tmpl: MessageTemplate) => {
     setEditError('');
     setEditingTemplate(tmpl);
+    const ht = (tmpl.header_type || 'NONE').toUpperCase();
+    setEditHeaderType(ht === 'IMAGE' || ht === 'VIDEO' || ht === 'DOCUMENT' ? ht : 'NONE');
     setEditHeaderText(tmpl.header_text || '');
     setEditBodyText(tmpl.body_text || '');
     setEditFooterText(tmpl.footer_text || '');
+    setEditButtons(Array.isArray(tmpl.buttons) ? tmpl.buttons : []);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -346,10 +351,13 @@ export const TemplatesView: React.FC = () => {
     setEditError('');
     setEditLoading(true);
     try {
+      const isAuth = editingTemplate.category === 'AUTHENTICATION';
       const updated = await api.updateTemplate(editingTemplate.id, {
-        header_text: editHeaderText.trim(),
+        header_type: isAuth ? 'NONE' : editHeaderType !== 'NONE' ? editHeaderType : editHeaderText.trim() ? 'TEXT' : 'NONE',
+        header_text: isAuth || editHeaderType !== 'NONE' ? '' : editHeaderText.trim(),
         body_text: editBodyText,
         footer_text: editFooterText.trim(),
+        buttons: isAuth ? [] : editButtons.filter((b) => b.text.trim()),
       });
       setTemplates((prev) => prev.map((t) => (t.id === editingTemplate.id ? { ...t, ...updated } : t)));
       if (selectedPreview?.id === editingTemplate.id) {
@@ -1857,18 +1865,38 @@ export const TemplatesView: React.FC = () => {
           )}
 
           {editingTemplate?.category !== 'AUTHENTICATION' && (
-            <div>
-              <label className="block font-bold text-gray-700 uppercase tracking-wider mb-1">
-                Header Text (Optional)
-              </label>
-              <input
-                type="text"
-                value={editHeaderText}
-                onChange={(e) => setEditHeaderText(e.target.value)}
-                maxLength={60}
-                placeholder="Optional short header..."
-                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54]"
-              />
+            <div className="space-y-3">
+              <div>
+                <label className="block font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  Media Sample (Header Type) • Optional
+                </label>
+                <select
+                  value={editHeaderType}
+                  onChange={(e: any) => setEditHeaderType(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54] bg-white text-xs"
+                >
+                  <option value="NONE">None (or Text Header)</option>
+                  <option value="IMAGE">Image</option>
+                  <option value="VIDEO">Video</option>
+                  <option value="DOCUMENT">Document (PDF)</option>
+                </select>
+              </div>
+
+              {editHeaderType === 'NONE' && (
+                <div>
+                  <label className="block font-bold text-gray-700 uppercase tracking-wider mb-1">
+                    Header Text (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={editHeaderText}
+                    onChange={(e) => setEditHeaderText(e.target.value.replace(/[^\x00-\x7F]/g, ''))}
+                    maxLength={60}
+                    placeholder="Optional short header..."
+                    className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -1891,19 +1919,102 @@ export const TemplatesView: React.FC = () => {
           </div>
 
           {editingTemplate?.category !== 'AUTHENTICATION' && (
-            <div>
-              <label className="block font-bold text-gray-700 uppercase tracking-wider mb-1">
-                Footer Text (Optional)
-              </label>
-              <input
-                type="text"
-                value={editFooterText}
-                onChange={(e) => setEditFooterText(e.target.value)}
-                maxLength={60}
-                placeholder="Optional short footer..."
-                className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54]"
-              />
-            </div>
+            <>
+              <div>
+                <label className="block font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  Footer Text (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={editFooterText}
+                  onChange={(e) => setEditFooterText(e.target.value)}
+                  maxLength={60}
+                  placeholder="Optional short footer..."
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-[#075E54]"
+                />
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <label className="block font-bold text-gray-700 uppercase tracking-wider">
+                    Buttons (Optional)
+                  </label>
+                  {editButtons.length < 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setEditButtons((prev) => [...prev, { type: 'QUICK_REPLY', text: '' }])}
+                      className="text-[11px] font-bold text-[#075E54] hover:underline cursor-pointer"
+                    >
+                      + Add Button
+                    </button>
+                  )}
+                </div>
+                {editButtons.map((btn, idx) => (
+                  <div key={idx} className="p-2.5 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={btn.type}
+                        onChange={(e) => {
+                          const next = [...editButtons];
+                          next[idx] = { ...next[idx], type: e.target.value as 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' };
+                          setEditButtons(next);
+                        }}
+                        className="px-2 py-1.5 border border-gray-200 rounded-lg bg-white text-[11px]"
+                      >
+                        <option value="QUICK_REPLY">Quick Reply</option>
+                        <option value="URL">Visit Website</option>
+                        <option value="PHONE_NUMBER">Call Phone</option>
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Button text"
+                        maxLength={25}
+                        value={btn.text}
+                        onChange={(e) => {
+                          const next = [...editButtons];
+                          next[idx] = { ...next[idx], text: e.target.value };
+                          setEditButtons(next);
+                        }}
+                        className="flex-1 px-2.5 py-1.5 border border-gray-200 rounded-lg bg-white text-[11px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditButtons((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-rose-500 hover:text-rose-700 font-bold px-1.5 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    {btn.type === 'URL' && (
+                      <input
+                        type="url"
+                        placeholder="https://example.com"
+                        value={btn.url || ''}
+                        onChange={(e) => {
+                          const next = [...editButtons];
+                          next[idx] = { ...next[idx], url: e.target.value };
+                          setEditButtons(next);
+                        }}
+                        className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg bg-white text-[11px]"
+                      />
+                    )}
+                    {btn.type === 'PHONE_NUMBER' && (
+                      <input
+                        type="text"
+                        placeholder="+919943743136"
+                        value={btn.phone_number || ''}
+                        onChange={(e) => {
+                          const next = [...editButtons];
+                          next[idx] = { ...next[idx], phone_number: e.target.value };
+                          setEditButtons(next);
+                        }}
+                        className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg bg-white text-[11px]"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
           )}
 
           <div className="pt-2 flex justify-end space-x-2">

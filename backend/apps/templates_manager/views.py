@@ -192,6 +192,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             )
 
         body_text = request.data.get('body_text', instance.body_text)
+        header_type = (request.data.get('header_type', instance.header_type or 'NONE') or 'NONE').upper()
         header_text = request.data.get('header_text', instance.header_text)
         footer_text = request.data.get('footer_text', instance.footer_text)
         buttons = request.data.get('buttons', instance.buttons)
@@ -213,6 +214,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             header_text=header_text,
             footer_text=footer_text,
             buttons=buttons,
+            header_type=header_type,
         )
         if not meta_res.get('success'):
             return Response(
@@ -220,8 +222,12 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        instance.header_text = header_text or ''
-        instance.header_type = 'TEXT' if (header_text or '').strip() else 'NONE'
+        if header_type in ('IMAGE', 'VIDEO', 'DOCUMENT'):
+            instance.header_type = header_type
+            instance.header_text = ''
+        else:
+            instance.header_text = header_text or ''
+            instance.header_type = 'TEXT' if (header_text or '').strip() else 'NONE'
         instance.body_text = body_text
         instance.footer_text = footer_text or ''
         instance.buttons = buttons if isinstance(buttons, list) else instance.buttons

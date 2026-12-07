@@ -323,7 +323,7 @@ class MetaCloudAPIClient:
         except requests.exceptions.RequestException as e:
             return {'success': False, 'error': str(e)}
 
-    def _build_template_components(self, category, body_text, header_text='', footer_text='', buttons=None):
+    def _build_template_components(self, category, body_text, header_text='', footer_text='', buttons=None, header_type='NONE'):
         """
         Builds Meta-compliant template components payload shared by create and edit endpoints.
         """
@@ -344,7 +344,13 @@ class MetaCloudAPIClient:
                 },
             ]
 
-        if header_text and header_text.strip():
+        ht = (header_type or 'NONE').upper()
+        if ht in ('IMAGE', 'VIDEO', 'DOCUMENT'):
+            components.append({
+                'type': 'HEADER',
+                'format': ht,
+            })
+        elif header_text and header_text.strip():
             # Meta forbids emojis, asterisks, newlines, and markdown formatting in text headers
             clean_header = re.sub(r'[\r\n\t*~_`]+', ' ', header_text)
             clean_header = re.sub(r'[^\x00-\x7F]+', '', clean_header).strip()[:60]
@@ -437,7 +443,7 @@ class MetaCloudAPIClient:
         except requests.exceptions.RequestException as e:
             return {'success': False, 'error': str(e)}
 
-    def edit_template(self, meta_template_id, category, body_text, header_text='', footer_text='', buttons=None):
+    def edit_template(self, meta_template_id, category, body_text, header_text='', footer_text='', buttons=None, header_type='NONE'):
         """
         Updates an existing WhatsApp template on Meta Graph API (resubmits for review).
         """
@@ -450,6 +456,7 @@ class MetaCloudAPIClient:
             header_text=header_text,
             footer_text=footer_text,
             buttons=buttons,
+            header_type=header_type,
         )
         url = f"{self.base_url}/{meta_template_id}"
         try:
