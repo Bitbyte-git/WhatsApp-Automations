@@ -346,10 +346,14 @@ class MetaCloudAPIClient:
 
         ht = (header_type or 'NONE').upper()
         if ht in ('IMAGE', 'VIDEO', 'DOCUMENT'):
-            components.append({
+            header_comp = {
                 'type': 'HEADER',
                 'format': ht,
-            })
+            }
+            sample_handle = self.upload_template_sample_handle(ht)
+            if sample_handle:
+                header_comp['example'] = {'header_handle': [sample_handle]}
+            components.append(header_comp)
         elif header_text and header_text.strip():
             # Meta forbids emojis, asterisks, newlines, and markdown formatting in text headers
             clean_header = re.sub(r'[\r\n\t*~_`]+', ' ', header_text)
@@ -819,6 +823,66 @@ class MetaCloudAPIClient:
             return {'success': False, 'error': error_msg, 'data': data}
         except Exception as e:
             return {'success': False, 'error': str(e)}
+
+    def upload_template_sample_handle(self, header_type):
+        """
+        Uploads a minimal valid sample file to Meta Resumable Upload API
+        to obtain a header_handle required for IMAGE/VIDEO/DOCUMENT templates.
+        """
+        if not self.access_token:
+            return None
+        ht = (header_type or '').upper()
+        if ht == 'IMAGE':
+            try:
+                import io
+                from PIL import Image
+                buf = io.BytesIO()
+                Image.new('RGB', (640, 640), color=(7, 94, 84)).save(buf, format='JPEG', quality=85)
+                file_bytes = buf.getvalue()
+            except Exception:
+                return None
+            file_name, mime_type = 'sample.jpg', 'image/jpeg'
+        elif ht == 'VIDEO':
+            # Minimal valid MP4 (ftyp + moov)
+            file_bytes = (
+                b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom'
+                b'\x00\x00\x00\x08free'
+                b'\x00\x00\x00\x2cmoov\x00\x00\x00\x24mvhd\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\xe8\x00\x00\x00\x00'
+                b'\x00\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+            )
+            file_name, mime_type = 'sample.mp4', 'video/mp4'
+        elif ht == 'DOCUMENT':
+            file_bytes = (
+                b'%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj '
+                b'2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj '
+                b'3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\n'
+                b'xref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n'
+                b'0000000056 00000 n \n0000000111 00000 n \n'
+                b'trailer<</Size 4/Root 1 0 R>>\nstartxref\n181\n%%EOF'
+            )
+            file_name, mime_type = 'sample.pdf', 'application/pdf'
+        else:
+            return None
+
+        target_app = getattr(settings, 'META_APP_ID', None) or '4629092147359556'
+        session_url = f"{self.base_url}/{target_app}/uploads"
+        try:
+            init_res = requests.post(
+                session_url,
+                params={'file_name': file_name, 'file_length': len(file_bytes), 'file_type': mime_type},
+                headers=self._get_headers(),
+                timeout=15,
+            )
+            session_id = init_res.json().get('id')
+            if not session_id:
+                return None
+            upload_url = f"{self.base_url}/{session_id}"
+            headers = {'Authorization': f'OAuth {self.access_token}', 'file_offset': '0'}
+            up_res = requests.post(upload_url, data=file_bytes, headers=headers, timeout=20)
+            return up_res.json().get('h')
+        except Exception:
+            return None
 
     def upload_profile_picture_handle(self, file_bytes, mime_type='image/jpeg', app_id=None):
         """
