@@ -335,14 +335,28 @@ export const TemplatesView: React.FC = () => {
   const [deleteError, setDeleteError] = useState('');
 
   const openEditModal = (tmpl: MessageTemplate) => {
-    setEditError('');
+    setFormError('');
     setEditingTemplate(tmpl);
+    setName(tmpl.name || '');
+    setCategory((tmpl.category as any) || 'MARKETING');
+    setLanguage(tmpl.language || 'en_US');
     const ht = (tmpl.header_type || 'NONE').toUpperCase();
-    setEditHeaderType(ht === 'IMAGE' || ht === 'VIDEO' || ht === 'DOCUMENT' ? ht : 'NONE');
-    setEditHeaderText(tmpl.header_text || '');
-    setEditBodyText(tmpl.body_text || '');
-    setEditFooterText(tmpl.footer_text || '');
-    setEditButtons(Array.isArray(tmpl.buttons) ? tmpl.buttons : []);
+    setHeaderType(ht === 'IMAGE' || ht === 'VIDEO' || ht === 'DOCUMENT' ? ht : 'NONE');
+    setHeaderText(tmpl.header_text || '');
+    setBodyText(tmpl.body_text || '');
+    setFooterText(tmpl.footer_text || '');
+    setButtonsList(
+      Array.isArray(tmpl.buttons)
+        ? tmpl.buttons.map((b: any) => ({
+            type: b.type || 'QUICK_REPLY',
+            text: b.text || '',
+            url: b.url || '',
+            phone_number: b.phone_number || '',
+          }))
+        : []
+    );
+    setWizardStep(2);
+    setViewMode('CREATE');
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -422,6 +436,29 @@ export const TemplatesView: React.FC = () => {
           }
           return { type: 'QUICK_REPLY', text: b.text.trim() };
         });
+      }
+
+      if (editingTemplate) {
+        const isAuth = editingTemplate.category === 'AUTHENTICATION';
+        const updated = await api.updateTemplate(editingTemplate.id, {
+          header_type: isAuth ? 'NONE' : headerType !== 'NONE' ? headerType : headerText.trim() ? 'TEXT' : 'NONE',
+          header_text: isAuth || headerType !== 'NONE' ? '' : headerText.trim(),
+          body_text: bodyText,
+          footer_text: footerText.trim(),
+          buttons: isAuth ? [] : buttonsList.filter((b) => b.text.trim()),
+        });
+        setTemplates((prev) => prev.map((t) => (t.id === editingTemplate.id ? { ...t, ...updated } : t)));
+        if (selectedPreview?.id === editingTemplate.id) {
+          setSelectedPreview((prev) => (prev ? { ...prev, ...updated } : prev));
+        }
+        setEditingTemplate(null);
+        setViewMode('LIST');
+        setSyncToast({
+          type: 'success',
+          text: `Template "${editingTemplate.name}" updated & resubmitted to Meta (PENDING review).`,
+        });
+        setTimeout(() => setSyncToast(null), 5000);
+        return;
       }
 
       const payload: any = {
@@ -521,6 +558,7 @@ export const TemplatesView: React.FC = () => {
             <button
               onClick={() => {
                 setFormError('');
+                setEditingTemplate(null);
                 setName('');
                 setBodyText('Hello');
                 setHeaderText('');
@@ -571,8 +609,12 @@ export const TemplatesView: React.FC = () => {
                 Back to templates
               </button>
               <div>
-                <h3 className="text-lg font-bold text-gray-900 tracking-tight">Create template</h3>
-                <p className="text-[11px] text-gray-400">Cloud API template studio hosted directly with Meta</p>
+                <h3 className="text-lg font-bold text-gray-900 tracking-tight">
+                  {editingTemplate ? `Edit template: ${editingTemplate.name}` : 'Create template'}
+                </h3>
+                <p className="text-[11px] text-gray-400">
+                  {editingTemplate ? 'Editing resubmits to Meta (1–5 min review)' : 'Cloud API template studio hosted directly with Meta'}
+                </p>
               </div>
             </div>
 
@@ -1841,9 +1883,9 @@ export const TemplatesView: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Edit Template Modal */}
+      {/* Edit Template Modal (disabled — editing now uses full-page studio above) */}
       <Modal
-        isOpen={Boolean(editingTemplate)}
+        isOpen={false}
         onClose={() => !editLoading && setEditingTemplate(null)}
         title={`Edit Template: ${editingTemplate?.name || ''}`}
       >

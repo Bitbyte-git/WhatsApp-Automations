@@ -217,10 +217,31 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             header_type=header_type,
         )
         if not meta_res.get('success'):
-            return Response(
-                {'error': meta_res.get('error', 'Meta rejected template edit.')},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            err_text = (meta_res.get('error') or '').lower()
+            if 'delete or add' in err_text or "can't be changed" in err_text:
+                if meta_id:
+                    meta_client.delete_template(instance.name, meta_id)
+                recreate_res = meta_client.create_template(
+                    name=instance.name,
+                    category=instance.category,
+                    language=instance.language,
+                    body_text=body_text,
+                    header_text=header_text,
+                    footer_text=footer_text,
+                    buttons=buttons,
+                    header_type=header_type,
+                )
+                if not recreate_res.get('success'):
+                    return Response(
+                        {'error': recreate_res.get('error', 'Meta rejected template edit.')},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                meta_id = str(recreate_res.get('meta_template_id') or meta_id or '')
+            else:
+                return Response(
+                    {'error': meta_res.get('error', 'Meta rejected template edit.')},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         if header_type in ('IMAGE', 'VIDEO', 'DOCUMENT'):
             instance.header_type = header_type

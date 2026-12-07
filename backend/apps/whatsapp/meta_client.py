@@ -399,7 +399,7 @@ class MetaCloudAPIClient:
 
         return components
 
-    def create_template(self, name, category, language, body_text, header_text='', footer_text='', buttons=None):
+    def create_template(self, name, category, language, body_text, header_text='', footer_text='', buttons=None, header_type='NONE'):
         """
         Submits a new WhatsApp message template directly to Meta Graph API for review & approval.
         """
@@ -413,6 +413,7 @@ class MetaCloudAPIClient:
             header_text=header_text,
             footer_text=footer_text,
             buttons=buttons,
+            header_type=header_type,
         )
 
         # Sanitize template name: lowercase, letters/numbers/underscores only
