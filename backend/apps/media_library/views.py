@@ -22,10 +22,10 @@ def _get_client(user):
     return user.client
 
 
-def _upload_to_cloudinary(file_bytes, public_id_prefix, filename):
+def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type='image'):
     """
-    Uploads image bytes to Cloudinary, converts to WebP via eager transformation.
-    Returns dict with public_id, secure_url, eager webp_url, width, height, bytes.
+    Uploads image, video, or raw document bytes to Cloudinary.
+    Images are auto-converted to WebP via eager transformation.
     """
     cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', '')
     api_key = getattr(settings, 'CLOUDINARY_API_KEY', '')
@@ -34,7 +34,7 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename):
     if not all([cloud_name, api_key, api_secret]):
         return {'success': False, 'error': 'Cloudinary credentials not configured.'}
 
-    upload_url = f"https://api.cloudinary.com/v1_1/{cloud_name}/image/upload"
+    upload_url = f"https://api.cloudinary.com/v1_1/{cloud_name}/{resource_type}/upload"
 
     try:
         import hashlib, time, re
@@ -46,11 +46,12 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename):
 
         # Parameters to sign (sorted alphabetically)
         params_to_sign = {
-            'eager': 'f_webp,q_auto:good',
             'folder': 'bitbyte_marketing',
             'public_id': public_id,
             'timestamp': timestamp,
         }
+        if resource_type == 'image':
+            params_to_sign['eager'] = 'f_webp,q_auto:good'
 
         sorted_str = '&'.join(f"{k}={params_to_sign[k]}" for k in sorted(params_to_sign.keys()))
         signature = hashlib.sha1((sorted_str + api_secret).encode('utf-8')).hexdigest()
@@ -63,23 +64,21 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename):
         }
 
         files = {'file': (filename, file_bytes, 'application/octet-stream')}
-        response = requests.post(upload_url, data=data, files=files, timeout=30)
+        response = requests.post(upload_url, data=data, files=files, timeout=60)
         if response.status_code == 200:
             result = response.json()
-            webp_url = ''
-            eager = result.get('eager', [])
-            if eager:
-                webp_url = eager[0].get('secure_url', '')
-            # If no eager result, build WebP URL manually
-            if not webp_url:
-                orig_url = result.get('secure_url', '')
-                # Insert f_webp,q_auto:good transformation
-                webp_url = orig_url.replace('/upload/', '/upload/f_webp,q_auto:good/')
+            orig_url = result.get('secure_url', '')
+            webp_url = orig_url
+            if resource_type == 'image':
+                eager = result.get('eager', [])
+                webp_url = eager[0].get('secure_url', '') if eager else ''
+                if not webp_url and orig_url:
+                    webp_url = orig_url.replace('/upload/', '/upload/f_webp,q_auto:good/')
 
             return {
                 'success': True,
                 'public_id': result.get('public_id', ''),
-                'secure_url': result.get('secure_url', ''),
+                'secure_url': orig_url,
                 'webp_url': webp_url,
                 'width': result.get('width', 0),
                 'height': result.get('height', 0),
@@ -161,16 +160,34 @@ class MarketingImageUploadView(views.APIView):
         if not image_file:
             return Response({'error': 'No image file provided. Send as multipart/form-data with key "image".'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Validate file type
-        allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']
-        if image_file.content_type not in allowed_types:
+        # Validate file type and size (Image: 5MB, Video: 16MB, Document: 100MB)
+        ctype = (image_file.content_type or '').lower()
+        fname_lower = (image_file.name or '').lower()
+        if ctype.startswith('video/') or fname_lower.endswith(('.mp4', '.3gp')):
+            resource_type = 'video'
+            max_bytes = 16 * 1024 * 1024
+            max_label = '16MB'
+        elif ctype in [
+            'application/pdf',
+            'application/msword',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/vnd.ms-excel',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ] or fname_lower.endswith(('.pdf', '.doc', '.docx', '.xls', '.xlsx')):
+            resource_type = 'raw'
+            max_bytes = 100 * 1024 * 1024
+            max_label = '100MB'
+        elif ctype in ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']:
+            resource_type = 'image'
+            max_bytes = 5 * 1024 * 1024
+            max_label = '5MB'
+        else:
             return Response({
-                'error': f'Invalid file type: {image_file.content_type}. Allowed: JPEG, PNG, WebP, GIF'
+                'error': f'Unsupported file type: {image_file.content_type}. Allowed: Images (JPG/PNG/WebP), Videos (MP4/3GP), Documents (PDF/DOCX/XLSX).'
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        # Validate file size (max 5MB)
-        if image_file.size > 5 * 1024 * 1024:
-            return Response({'error': 'Image too large. Maximum 5MB allowed.'}, status=status.HTTP_400_BAD_REQUEST)
+        if image_file.size > max_bytes:
+            return Response({'error': f'File too large. Maximum {max_label} allowed.'}, status=status.HTTP_400_BAD_REQUEST)
 
         image_name = request.data.get('name', '').strip() or image_file.name.rsplit('.', 1)[0]
         file_bytes = image_file.read()
@@ -178,7 +195,7 @@ class MarketingImageUploadView(views.APIView):
         public_id_prefix = f"client_{client.id}"
 
         # Upload to Cloudinary
-        result = _upload_to_cloudinary(file_bytes, public_id_prefix, safe_filename)
+        result = _upload_to_cloudinary(file_bytes, public_id_prefix, safe_filename, resource_type=resource_type)
         if not result['success']:
             return Response({'error': f"Cloudinary upload failed: {result['error']}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 

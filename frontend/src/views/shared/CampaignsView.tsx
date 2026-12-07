@@ -895,9 +895,17 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center space-x-2">
                 <ImageIcon className="w-4 h-4 text-[#075E54]" />
-                <span>{selectedTemplate?.header_type === 'IMAGE' ? '1b. Template Header Image (Required by Meta) *' : '1b. Marketing Image (Optional)'}</span>
+                <span>
+                  {selectedTemplate?.header_type === 'VIDEO'
+                    ? '1b. Template Header Video (Required by Meta) *'
+                    : selectedTemplate?.header_type === 'DOCUMENT'
+                    ? '1b. Template Header Document (Required by Meta) *'
+                    : selectedTemplate?.header_type === 'IMAGE'
+                    ? '1b. Template Header Image (Required by Meta) *'
+                    : '1b. Marketing Media (Optional)'}
+                </span>
               </h2>
-              <span className="text-[11px] text-slate-400 font-medium">{marketingImages.length}/3 images</span>
+              <span className="text-[11px] text-slate-400 font-medium">{marketingImages.length}/3 files</span>
             </div>
 
             {/* Upload Zone */}
@@ -907,12 +915,30 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                 onClick={() => imageInputRef.current?.click()}
               >
                 <Upload className="w-6 h-6 text-[#075E54] mx-auto mb-2" />
-                <p className="text-xs font-bold text-slate-700">Click to upload image</p>
-                <p className="text-[11px] text-slate-400 mt-1">JPG, PNG, WebP — max 5MB — auto-converted to WebP</p>
+                <p className="text-xs font-bold text-slate-700">
+                  {selectedTemplate?.header_type === 'VIDEO'
+                    ? 'Click to upload video'
+                    : selectedTemplate?.header_type === 'DOCUMENT'
+                    ? 'Click to upload PDF / Document'
+                    : 'Click to upload image'}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {selectedTemplate?.header_type === 'VIDEO'
+                    ? 'MP4, 3GP — max 16MB (Meta Cloud API limit)'
+                    : selectedTemplate?.header_type === 'DOCUMENT'
+                    ? 'PDF, DOCX, XLSX — max 100MB (Meta Cloud API limit)'
+                    : 'JPG, PNG, WebP — max 5MB — auto-converted to WebP'}
+                </p>
                 <input
                   ref={imageInputRef}
                   type="file"
-                  accept="image/jpeg,image/jpg,image/png,image/webp,image/gif"
+                  accept={
+                    selectedTemplate?.header_type === 'VIDEO'
+                      ? 'video/mp4,video/3gpp,.mp4,.3gp'
+                      : selectedTemplate?.header_type === 'DOCUMENT'
+                      ? '.pdf,.doc,.docx,.xls,.xlsx,application/pdf'
+                      : 'image/jpeg,image/jpg,image/png,image/webp,image/gif'
+                  }
                   className="hidden"
                   onChange={handleImageUpload}
                   disabled={uploadingImage}
