@@ -1118,14 +1118,20 @@ export const TemplatesView: React.FC = () => {
                           <label className="block font-semibold text-gray-700 mb-1">Media sample • Optional</label>
                           <select
                             value={headerType}
+                            disabled={Boolean(editingTemplate)}
                             onChange={(e: any) => setHeaderType(e.target.value)}
-                            className="w-full px-3.5 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 bg-white text-xs"
+                            className="w-full px-3.5 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 bg-white text-xs disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
                           >
                             <option value="NONE">None</option>
                             <option value="IMAGE">Image</option>
                             <option value="VIDEO">Video</option>
                             <option value="DOCUMENT">Document</option>
                           </select>
+                          {editingTemplate && (
+                            <p className="text-[10px] text-amber-600 mt-1">
+                              Header type cannot be changed when editing (Meta rule). Create a new template to change media type.
+                            </p>
+                          )}
                         </div>
                       </div>
 

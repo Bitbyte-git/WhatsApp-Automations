@@ -219,8 +219,10 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         if not meta_res.get('success'):
             err_text = (meta_res.get('error') or '').lower()
             if 'delete or add' in err_text or "can't be changed" in err_text:
+                import time
                 if meta_id:
                     meta_client.delete_template(instance.name, meta_id)
+                    time.sleep(2)
                 recreate_res = meta_client.create_template(
                     name=instance.name,
                     category=instance.category,
@@ -232,8 +234,14 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                     header_type=header_type,
                 )
                 if not recreate_res.get('success'):
+                    rec_err = recreate_res.get('error', 'Meta rejected template edit.')
+                    if 'already' in rec_err.lower() and 'content for this template' in rec_err.lower():
+                        rec_err = (
+                            f"Meta temporarily locks the name '{instance.name}' ({instance.language}) after deletion. "
+                            f"Please click 'Create Template' with a new name (e.g. '{instance.name}_v2')."
+                        )
                     return Response(
-                        {'error': recreate_res.get('error', 'Meta rejected template edit.')},
+                        {'error': rec_err},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
                 meta_id = str(recreate_res.get('meta_template_id') or meta_id or '')
@@ -312,6 +320,13 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             meta_template_id=meta_template_id,
         )
         if not meta_res.get('success'):
+            err_msg = (meta_res.get('error') or '').lower()
+            if instance.status == 'REJECTED' or 'not found' in err_msg or 'does not exist' in err_msg:
+                instance.delete()
+                return Response(
+                    {'success': True, 'message': 'Rejected/missing template removed from workspace.'},
+                    status=status.HTTP_200_OK,
+                )
             return Response(
                 {'error': meta_res.get('error', 'Meta rejected the deletion. The workspace template was kept.')},
                 status=status.HTTP_400_BAD_REQUEST,
