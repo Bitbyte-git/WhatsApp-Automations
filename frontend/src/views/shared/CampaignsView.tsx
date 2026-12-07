@@ -520,9 +520,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       const res = await api.getMarketingImages();
       const imgs = res?.results || [];
       setMarketingImages(imgs);
-      if (imgs.length > 0 && !selectedImageId) {
-        setSelectedImageId(imgs[0].id);
-      }
     } catch { /* ignore */ }
   };
 
@@ -536,7 +533,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       const newId = res?.image?.id || res?.id || null;
       await loadImages();
       if (newId) setSelectedImageId(newId);
-      setAlertSuccess(`Image "${res?.image?.name || file.name}" uploaded as WebP successfully!`);
+      setAlertSuccess(`Media "${res?.image?.name || file.name}" uploaded successfully!`);
     } catch (err: any) {
       setImageUploadError(err.message || 'Upload failed. Check Cloudinary config.');
     } finally {
@@ -920,14 +917,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                     ? 'Click to upload video'
                     : selectedTemplate?.header_type === 'DOCUMENT'
                     ? 'Click to upload PDF / Document'
-                    : 'Click to upload image'}
+                    : 'Click to upload image, video, or PDF'}
                 </p>
                 <p className="text-[11px] text-slate-400 mt-1">
                   {selectedTemplate?.header_type === 'VIDEO'
                     ? 'MP4, 3GP — max 16MB (Meta Cloud API limit)'
                     : selectedTemplate?.header_type === 'DOCUMENT'
                     ? 'PDF, DOCX, XLSX — max 100MB (Meta Cloud API limit)'
-                    : 'JPG, PNG, WebP — max 5MB — auto-converted to WebP'}
+                    : 'JPG, PNG, WebP (5MB) · MP4, 3GP (16MB) · PDF, DOCX (100MB)'}
                 </p>
                 <input
                   ref={imageInputRef}
@@ -937,7 +934,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                       ? 'video/mp4,video/3gpp,.mp4,.3gp'
                       : selectedTemplate?.header_type === 'DOCUMENT'
                       ? '.pdf,.doc,.docx,.xls,.xlsx,application/pdf'
-                      : 'image/jpeg,image/jpg,image/png,image/webp,image/gif'
+                      : 'image/jpeg,image/jpg,image/png,image/webp,image/gif,video/mp4,video/3gpp,.mp4,.3gp,.pdf,.doc,.docx,.xls,.xlsx,application/pdf'
                   }
                   className="hidden"
                   onChange={handleImageUpload}
@@ -949,7 +946,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             {uploadingImage && (
               <div className="flex items-center space-x-2 text-xs text-emerald-700 font-semibold">
                 <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-                <span>Uploading to Cloudinary as WebP...</span>
+                <span>Uploading media to Cloudinary...</span>
               </div>
             )}
 
@@ -960,7 +957,11 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             {/* Image Grid */}
             {marketingImages.length > 0 && (
               <div className="grid grid-cols-3 gap-3">
-                {marketingImages.map((img: any) => (
+                {marketingImages.map((img: any) => {
+                  const mediaUrl = img.cloudinary_url || img.webp_url || '';
+                  const isVid = /\.(mp4|3gp|mov|webm)(\?|$)/i.test(mediaUrl || img.name || '') || mediaUrl.includes('/video/upload/');
+                  const isDoc = /\.(pdf|doc|docx|xls|xlsx)(\?|$)/i.test(mediaUrl || img.name || '') || mediaUrl.includes('/raw/upload/');
+                  return (
                   <div
                     key={img.id}
                     className={`relative group rounded-xl overflow-hidden border-2 cursor-pointer transition-all ${
@@ -970,11 +971,24 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                     }`}
                     onClick={() => setSelectedImageId(selectedImageId === img.id ? null : img.id)}
                   >
-                    <img
-                      src={img.webp_url || img.cloudinary_url}
-                      alt={img.name}
-                      className="w-full h-24 object-cover"
-                    />
+                    {isVid ? (
+                      <video
+                        src={mediaUrl}
+                        className="w-full h-24 object-cover bg-slate-900"
+                        muted
+                        playsInline
+                      />
+                    ) : isDoc ? (
+                      <div className="w-full h-24 bg-slate-100 flex items-center justify-center text-slate-500 text-xs font-bold">
+                        PDF / DOC
+                      </div>
+                    ) : (
+                      <img
+                        src={img.webp_url || img.cloudinary_url}
+                        alt={img.name}
+                        className="w-full h-24 object-cover"
+                      />
+                    )}
                     {/* Overlay on hover */}
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center space-x-2">
                       <button
@@ -1005,17 +1019,18 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                     )}
                     <div className="p-1.5 bg-white">
                       <p className="text-[10px] font-bold text-slate-700 truncate">{img.name}</p>
-                      <p className="text-[9px] text-slate-400">{img.file_size_kb}KB • WebP</p>
+                      <p className="text-[9px] text-slate-400">{img.file_size_kb}KB • {isVid ? 'Video' : isDoc ? 'Document' : 'WebP'}</p>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
             {selectedImageId && (
               <p className="text-[11px] text-emerald-700 font-semibold flex items-center space-x-1">
                 <Check className="w-3.5 h-3.5" />
-                <span>Image selected — will be sent with message</span>
+                <span>Media selected — will be sent with message</span>
               </p>
             )}
           </div>
@@ -1395,14 +1410,24 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                           <span className="truncate">{documentFileName || 'Document.pdf'}</span>
                         </div>
                       )}
-                      {/* Fallback image if custom mode */}
-                      {(!selectedTemplate || selectedTemplate.header_type === 'NONE') && previewImg && (
-                        <img
-                          src={previewImg.webp_url || previewImg.cloudinary_url}
-                          alt={previewImg.name}
-                          className="w-full h-36 object-cover rounded-xl"
-                        />
-                      )}
+                      {/* Fallback media if custom mode */}
+                      {(!selectedTemplate || selectedTemplate.header_type === 'NONE') && previewImg && (() => {
+                        const pUrl = previewImg.cloudinary_url || previewImg.webp_url || '';
+                        const pIsVid = /\.(mp4|3gp|mov|webm)(\?|$)/i.test(pUrl || previewImg.name || '') || pUrl.includes('/video/upload/');
+                        return pIsVid ? (
+                          <video
+                            src={pUrl}
+                            controls
+                            className="w-full h-36 object-cover rounded-xl bg-slate-900"
+                          />
+                        ) : (
+                          <img
+                            src={previewImg.webp_url || previewImg.cloudinary_url}
+                            alt={previewImg.name}
+                            className="w-full h-36 object-cover rounded-xl"
+                          />
+                        );
+                      })()}
 
                       <div className="px-1 space-y-1.5">
                         {activeHeaderText && (

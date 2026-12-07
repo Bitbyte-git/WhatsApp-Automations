@@ -143,6 +143,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             header_text=validated.get('header_text', ''),
             footer_text=validated.get('footer_text', ''),
             buttons=validated.get('buttons', []),
+            header_type=validated.get('header_type', 'NONE'),
         )
         if not meta_res.get('success'):
             return Response(
