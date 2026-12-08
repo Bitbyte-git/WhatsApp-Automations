@@ -41,8 +41,15 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
     raw_text = (message_text or '').strip()
     cmd = raw_text.lower()
 
-    # Unregistered number: fall through to the regular Bit Byte Services Interactive Bot
+    # Unregistered number: only intercept if they explicitly tap "BB Employees"
     if not payrolls and not attendances:
+        if 'bb employees' in cmd or 'employees' in cmd:
+            return {
+                'text': (
+                    "🔒 Sorry! *BB Employees* is only for registered Bit Byte Technologies staff.\n\n"
+                    "Please type *\"Hi\"* to return to the Main Menu."
+                )
+            }
         return None
 
     emp_name = (payrolls[0].employee_name if payrolls else attendances[0].employee_name).upper()
@@ -50,11 +57,18 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
     otp_key = f"hr_otp_{client.id}_{phone}"
     auth_key = f"hr_auth_{client.id}_{phone}"
 
-    # Level 1: Greeting -> Send 4-digit OTP
-    if _is_greeting(cmd):
+    # Level 1: Tapping "BB Employees" -> If already verified, go straight to Menu; else send 4-digit OTP
+    if 'bb employees' in cmd or cmd == 'employees':
+        if cache.get(auth_key):
+            return {
+                'text': f"👋 Welcome back *{emp_name}* ({emp_id})!\n\nExplore our Services 👇",
+                'buttons': [
+                    {'id': 'hr_payroll', 'title': '💰 Payroll'},
+                    {'id': 'hr_attendance', 'title': '📅 Attendance'},
+                ],
+            }
         otp = str(random.randint(1000, 9999))
         cache.set(otp_key, otp, timeout=300)
-        cache.delete(auth_key)
         return {
             'text': (
                 f"Good Day *{emp_name}* 💚 !\n\n"
@@ -69,7 +83,7 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
     saved_otp = cache.get(otp_key)
     if saved_otp and raw_text == saved_otp:
         cache.delete(otp_key)
-        cache.set(auth_key, True, timeout=900)
+        cache.set(auth_key, True, timeout=60 * 60 * 24 * 30)
         return {
             'text': (
                 f"✅ Verified! Welcome *{emp_name}* ({emp_id}).\n\n"
@@ -81,12 +95,15 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
             ],
         }
 
-    # Require OTP verification before accessing any data
+    # Require OTP verification before accessing any payroll/attendance data;
+    # otherwise let normal greetings ("Hi") fall through to the Services Menu!
     if not cache.get(auth_key):
+        if _is_greeting(cmd):
+            return None
         return {
             'text': (
                 "🔒 Please verify your identity first.\n\n"
-                "Type *\"Hi\"* to receive a new 4-digit OTP."
+                "Tap *BB Employees* from the menu (or type *\"Hi\"* for Main Menu) to receive a 4-digit OTP."
             )
         }
 
@@ -99,29 +116,43 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
             ],
         }
 
-    # Level 4: Password-Protected PDF Generation (check PDF before summary!)
-    if cmd == 'hr_payroll_pdf' or ('payslip' in cmd and 'pdf' in cmd):
+    # Level 4: Password-Protected PDF Generation (All Months or Specific Month)
+    if cmd.startswith('hr_payroll_pdf') or ('payslip' in cmd and 'pdf' in cmd):
         if not payrolls:
             return {'text': f"No payroll records found for *{emp_name}* ({emp_id})."}
-        pdf_bytes = generate_payroll_pdf(emp_name, emp_id, phone, payrolls)
-        filename = f"{emp_id}_Payslip_4Months.pdf"
+        selected = payrolls
+        label = "4Months"
+        for p in payrolls:
+            if p.month.lower() in cmd:
+                selected = [p]
+                label = p.month
+                break
+        pdf_bytes = generate_payroll_pdf(emp_name, emp_id, phone, selected)
+        filename = f"{emp_id}_Payslip_{label}.pdf"
         return {
             'pdf_bytes': pdf_bytes,
             'filename': filename,
-            'caption': f"📄 *{emp_name} ({emp_id}) — Payslip PDF*\n🔒 Password: Your 10-digit registered mobile number.",
-            'text': f"📄 Payslip PDF sent! 🔒 Password: Your 10-digit mobile number.",
+            'caption': f"📄 *{emp_name} ({emp_id}) — Payslip ({label})*\n🔒 Password: Your 10-digit registered mobile number.",
+            'text': f"📄 Payslip PDF ({label}) sent! 🔒 Password: Your 10-digit mobile number.",
         }
 
-    if cmd == 'hr_attendance_pdf' or ('attendance' in cmd and 'pdf' in cmd):
+    if cmd.startswith('hr_attendance_pdf') or ('attendance' in cmd and 'pdf' in cmd):
         if not attendances:
             return {'text': f"No attendance records found for *{emp_name}* ({emp_id})."}
-        pdf_bytes = generate_attendance_pdf(emp_name, emp_id, phone, attendances)
-        filename = f"{emp_id}_Attendance_4Months.pdf"
+        selected = attendances
+        label = "4Months"
+        for a in attendances:
+            if a.month.lower() in cmd:
+                selected = [a]
+                label = a.month
+                break
+        pdf_bytes = generate_attendance_pdf(emp_name, emp_id, phone, selected)
+        filename = f"{emp_id}_Attendance_{label}.pdf"
         return {
             'pdf_bytes': pdf_bytes,
             'filename': filename,
-            'caption': f"📄 *{emp_name} ({emp_id}) — Attendance PDF*\n🔒 Password: Your 10-digit registered mobile number.",
-            'text': f"📄 Attendance PDF sent! 🔒 Password: Your 10-digit mobile number.",
+            'caption': f"📄 *{emp_name} ({emp_id}) — Attendance ({label})*\n🔒 Password: Your 10-digit registered mobile number.",
+            'text': f"📄 Attendance PDF ({label}) sent! 🔒 Password: Your 10-digit mobile number.",
         }
 
     # Level 3: Payroll Summary + PDF Download button
@@ -139,8 +170,8 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
         return {
             'text': "\n".join(lines),
             'buttons': [
-                {'id': 'hr_payroll_pdf', 'title': '📄 Payslip PDF'},
-                {'id': 'hr_attendance', 'title': '📅 Attendance'},
+                {'id': 'hr_payroll_pdf_all', 'title': '📄 All Months PDF'},
+                {'id': f'hr_payroll_pdf_{payrolls[-1].month}', 'title': f'📄 {payrolls[-1].month} PDF'},
                 {'id': 'hr_menu', 'title': '🏠 Main Menu'},
             ],
         }
@@ -159,8 +190,8 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
         return {
             'text': "\n".join(lines),
             'buttons': [
-                {'id': 'hr_attendance_pdf', 'title': '📄 Attendance PDF'},
-                {'id': 'hr_payroll', 'title': '💰 Payroll'},
+                {'id': 'hr_attendance_pdf_all', 'title': '📄 All Months PDF'},
+                {'id': f'hr_attendance_pdf_{attendances[-1].month}', 'title': f'📄 {attendances[-1].month} PDF'},
                 {'id': 'hr_menu', 'title': '🏠 Main Menu'},
             ],
         }
