@@ -57,8 +57,14 @@ export const PayrollAttendanceView: React.FC = () => {
         headers: authHeaders(),
         body: formData,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(`Server returned non-JSON response (${res.status}). Please check backend deploy.`);
+      }
+      if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
       setMessage({ type: 'success', text: data.message || `Imported ${data.imported_count} records.` });
       await fetchRecords(activeTab);
     } catch (err: any) {
