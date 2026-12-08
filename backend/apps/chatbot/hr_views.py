@@ -7,6 +7,21 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.chatbot.models import EmployeeAttendance, EmployeePayroll
+from apps.clients.models import Client
+
+
+def _resolve_client(request):
+    client = getattr(request.user, 'client', None)
+    if client:
+        return client
+    tenant_id = request.headers.get('X-Tenant-ID')
+    if tenant_id:
+        c = Client.objects.filter(id=tenant_id).first()
+        if c:
+            return c
+    if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') == 'SUPERADMIN':
+        return Client.objects.filter(is_active=True).order_by('id').first() or Client.objects.order_by('id').first()
+    return None
 
 
 def _to_decimal(val, default='0'):
@@ -39,7 +54,7 @@ class HRDataUploadView(APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
-        client = getattr(request.user, 'client', None)
+        client = _resolve_client(request)
         if not client:
             return Response({'error': 'No client workspace linked to this user.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -151,7 +166,7 @@ class HRDataSummaryView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        client = getattr(request.user, 'client', None)
+        client = _resolve_client(request)
         if not client:
             return Response({'payroll_count': 0, 'attendance_count': 0})
         return Response(
@@ -208,7 +223,7 @@ class HRRecordListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        client = getattr(request.user, 'client', None)
+        client = _resolve_client(request)
         if not client:
             return Response({'results': []})
         data_type = (request.query_params.get('data_type') or 'payroll').lower()
@@ -219,7 +234,7 @@ class HRRecordListCreateView(APIView):
         return Response({'results': [_serialize_payroll(p) for p in qs]})
 
     def post(self, request):
-        client = getattr(request.user, 'client', None)
+        client = _resolve_client(request)
         if not client:
             return Response({'error': 'No client workspace linked.'}, status=status.HTTP_400_BAD_REQUEST)
         data = request.data
@@ -279,7 +294,7 @@ class HRRecordDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, pk):
-        client = getattr(request.user, 'client', None)
+        client = _resolve_client(request)
         data = request.data
         data_type = (data.get('data_type') or request.query_params.get('data_type') or 'payroll').lower()
         if data_type == 'attendance':
@@ -315,7 +330,7 @@ class HRRecordDetailView(APIView):
         return Response(_serialize_payroll(obj))
 
     def delete(self, request, pk):
-        client = getattr(request.user, 'client', None)
+        client = _resolve_client(request)
         data_type = (request.query_params.get('data_type') or 'payroll').lower()
         model = EmployeeAttendance if data_type == 'attendance' else EmployeePayroll
         deleted, _ = model.objects.filter(id=pk, client=client).delete()

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Upload, Plus, Pencil, Trash2, X, CheckCircle, AlertCircle } from 'lucide-react';
+import { getAccessToken } from '../../services/api';
 
 type DataType = 'payroll' | 'attendance';
 
@@ -16,7 +17,7 @@ export const PayrollAttendanceView: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   const authHeaders = () => {
-    const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+    const token = getAccessToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 
