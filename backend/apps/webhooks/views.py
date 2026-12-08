@@ -372,8 +372,15 @@ class MetaWhatsAppWebhookView(views.APIView):
                         )
 
                         if meta_client.is_configured and bot_allowed:
-                            from apps.chatbot.hr_bot import handle_hr_chatbot_message
-                            hr_reply = handle_hr_chatbot_message(client, sender_phone, content)
+                            greeting_name = sender_name or 'there'
+                            hr_reply = None
+                            try:
+                                from apps.chatbot.hr_bot import handle_hr_chatbot_message
+                                hr_reply = handle_hr_chatbot_message(client, sender_phone, content)
+                            except Exception as _hr_err:
+                                import traceback
+                                print("HR BOT ERROR:", _hr_err, traceback.format_exc())
+
                             if hr_reply:
                                 if hr_reply.get('document_url'):
                                     import requests as _req
@@ -405,11 +412,8 @@ class MetaWhatsAppWebhookView(views.APIView):
                                         hr_reply['text'],
                                     )
                                 bot_sent_text = hr_reply['text']
-                            else:
-                                greeting_name = sender_name or 'there'
-
                             # 1. Interactive Menu Flow (Configured by Admin/Client in Dashboard)
-                            if flow_enabled and menu_items:
+                            if not hr_reply and flow_enabled and menu_items:
                                 matched_item = next((m for m in menu_items if str(m.get('id')) == interactive_id), None)
                                 matched_sub = None
                                 if not matched_item:
