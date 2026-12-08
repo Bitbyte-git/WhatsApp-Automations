@@ -38,16 +38,8 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
     raw_text = (message_text or '').strip()
     cmd = raw_text.lower()
 
-    # Unregistered number: block access if they send a greeting
+    # Unregistered number: fall through to the regular Bit Byte Services Interactive Bot
     if not payrolls and not attendances:
-        if _is_greeting(cmd):
-            return {
-                'text': (
-                    "Sorry! Your mobile number is not registered in *Bit Byte Technologies* "
-                    "WhatsApp Payroll & Attendance system. 🔒\n\n"
-                    "Please contact Admin to register your number."
-                )
-            }
         return None
 
     emp_name = (payrolls[0].employee_name if payrolls else attendances[0].employee_name).upper()
