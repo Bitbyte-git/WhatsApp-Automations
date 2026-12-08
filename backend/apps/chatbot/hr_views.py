@@ -54,6 +54,12 @@ class HRDataUploadView(APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
+        try:
+            return self._handle_post(request)
+        except Exception as exc:
+            return Response({'error': f'Server error: {exc}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def _handle_post(self, request):
         client = _resolve_client(request)
         if not client:
             return Response({'error': 'No client workspace linked to this user.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -223,17 +229,26 @@ class HRRecordListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        client = _resolve_client(request)
-        if not client:
-            return Response({'results': []})
-        data_type = (request.query_params.get('data_type') or 'payroll').lower()
-        if data_type == 'attendance':
-            qs = EmployeeAttendance.objects.filter(client=client).order_by('employee_id', '-created_at')
-            return Response({'results': [_serialize_attendance(a) for a in qs]})
-        qs = EmployeePayroll.objects.filter(client=client).order_by('employee_id', '-created_at')
-        return Response({'results': [_serialize_payroll(p) for p in qs]})
+        try:
+            client = _resolve_client(request)
+            if not client:
+                return Response({'results': []})
+            data_type = (request.query_params.get('data_type') or 'payroll').lower()
+            if data_type == 'attendance':
+                qs = EmployeeAttendance.objects.filter(client=client).order_by('employee_id', '-created_at')
+                return Response({'results': [_serialize_attendance(a) for a in qs]})
+            qs = EmployeePayroll.objects.filter(client=client).order_by('employee_id', '-created_at')
+            return Response({'results': [_serialize_payroll(p) for p in qs]})
+        except Exception as exc:
+            return Response({'error': f'Server error: {exc}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     def post(self, request):
+        try:
+            return self._handle_post(request)
+        except Exception as exc:
+            return Response({'error': f'Server error: {exc}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def _handle_post(self, request):
         client = _resolve_client(request)
         if not client:
             return Response({'error': 'No client workspace linked.'}, status=status.HTTP_400_BAD_REQUEST)
