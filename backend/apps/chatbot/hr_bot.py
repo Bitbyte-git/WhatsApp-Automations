@@ -34,6 +34,9 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
 
     payrolls = list(EmployeePayroll.objects.filter(client=client, phone_number__endswith=phone))
     attendances = list(EmployeeAttendance.objects.filter(client=client, phone_number__endswith=phone))
+    if not payrolls and not attendances:
+        payrolls = list(EmployeePayroll.objects.filter(phone_number__endswith=phone))
+        attendances = list(EmployeeAttendance.objects.filter(phone_number__endswith=phone))
 
     raw_text = (message_text or '').strip()
     cmd = raw_text.lower()
