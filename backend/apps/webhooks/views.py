@@ -382,7 +382,36 @@ class MetaWhatsAppWebhookView(views.APIView):
                                 print("HR BOT ERROR:", _hr_err, traceback.format_exc())
 
                             if hr_reply:
-                                if hr_reply.get('document_url'):
+                                if hr_reply.get('pdf_bytes'):
+                                    import requests as _req
+                                    _media_res = _req.post(
+                                        f"{meta_client.base_url}/{meta_client.phone_number_id}/media",
+                                        headers={'Authorization': f"Bearer {meta_client.access_token}"},
+                                        data={'messaging_product': 'whatsapp'},
+                                        files={'file': (hr_reply.get('filename', 'Statement.pdf'), hr_reply['pdf_bytes'], 'application/pdf')},
+                                        timeout=20,
+                                    )
+                                    _media_id = _media_res.json().get('id')
+                                    if _media_id:
+                                        _doc_res = _req.post(
+                                            f"{meta_client.base_url}/{meta_client.phone_number_id}/messages",
+                                            json={
+                                                'messaging_product': 'whatsapp',
+                                                'to': from_phone,
+                                                'type': 'document',
+                                                'document': {
+                                                    'id': _media_id,
+                                                    'filename': hr_reply.get('filename', 'Statement.pdf'),
+                                                    'caption': hr_reply.get('caption', ''),
+                                                },
+                                            },
+                                            headers=meta_client._get_headers(),
+                                            timeout=15,
+                                        )
+                                        bot_res = {'success': _doc_res.status_code in (200, 201)}
+                                    else:
+                                        bot_res = meta_client.send_text_message(from_phone, "⚠️ Could not upload PDF to WhatsApp.")
+                                elif hr_reply.get('document_url'):
                                     import requests as _req
                                     _doc_res = _req.post(
                                         f"{meta_client.base_url}/{meta_client.phone_number_id}/messages",
