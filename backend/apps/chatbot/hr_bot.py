@@ -90,7 +90,7 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
             )
         }
 
-    if cmd in ('hr_menu', 'menu', 'main menu'):
+    if cmd in ('hr_menu', 'menu', 'main menu') or 'main menu' in cmd:
         return {
             'text': f"🏠 *Main Menu — {emp_name} ({emp_id})*\n\nChoose a service 👇",
             'buttons': [
@@ -99,8 +99,39 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
             ],
         }
 
+    # Level 4: Password-Protected PDF Generation (check PDF before summary!)
+    if cmd == 'hr_payroll_pdf' or ('payslip' in cmd and 'pdf' in cmd):
+        if not payrolls:
+            return {'text': f"No payroll records found for *{emp_name}* ({emp_id})."}
+        pdf_bytes = generate_payroll_pdf(emp_name, emp_id, phone, payrolls)
+        filename = f"{emp_id}_Payslip_4Months.pdf"
+        doc_url = _upload_pdf_to_cloudinary(pdf_bytes, filename)
+        if doc_url:
+            return {
+                'document_url': doc_url,
+                'filename': filename,
+                'caption': f"📄 *{emp_name} ({emp_id}) — Payslip PDF*\n🔒 Password: Your 10-digit registered mobile number.",
+                'text': f"📄 Payslip PDF sent! 🔒 Password: Your 10-digit mobile number.",
+            }
+        return {'text': "⚠️ Could not generate PDF link right now. Please try again."}
+
+    if cmd == 'hr_attendance_pdf' or ('attendance' in cmd and 'pdf' in cmd):
+        if not attendances:
+            return {'text': f"No attendance records found for *{emp_name}* ({emp_id})."}
+        pdf_bytes = generate_attendance_pdf(emp_name, emp_id, phone, attendances)
+        filename = f"{emp_id}_Attendance_4Months.pdf"
+        doc_url = _upload_pdf_to_cloudinary(pdf_bytes, filename)
+        if doc_url:
+            return {
+                'document_url': doc_url,
+                'filename': filename,
+                'caption': f"📄 *{emp_name} ({emp_id}) — Attendance PDF*\n🔒 Password: Your 10-digit registered mobile number.",
+                'text': f"📄 Attendance PDF sent! 🔒 Password: Your 10-digit mobile number.",
+            }
+        return {'text': "⚠️ Could not generate PDF link right now. Please try again."}
+
     # Level 3: Payroll Summary + PDF Download button
-    if cmd in ('hr_payroll', 'payroll', 'salary', 'payslip'):
+    if cmd in ('hr_payroll', 'payroll', 'salary', 'payslip') or 'payroll' in cmd:
         if not payrolls:
             return {'text': f"No payroll records found for *{emp_name}* ({emp_id})."}
         lines = [f"💰 *4-Month Payroll Summary — {emp_name} ({emp_id})*\n"]
@@ -121,7 +152,7 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
         }
 
     # Level 3b: Attendance Summary + PDF Download button
-    if cmd in ('hr_attendance', 'attendance'):
+    if cmd in ('hr_attendance', 'attendance') or 'attendance' in cmd:
         if not attendances:
             return {'text': f"No attendance records found for *{emp_name}* ({emp_id})."}
         lines = [f"📅 *4-Month Attendance Summary — {emp_name} ({emp_id})*\n"]
@@ -139,33 +170,6 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
                 {'id': 'hr_menu', 'title': '🏠 Main Menu'},
             ],
         }
-
-    # Level 4: Password-Protected PDF Generation
-    if cmd == 'hr_payroll_pdf' and payrolls:
-        pdf_bytes = generate_payroll_pdf(emp_name, emp_id, phone, payrolls)
-        filename = f"{emp_id}_Payslip_4Months.pdf"
-        doc_url = _upload_pdf_to_cloudinary(pdf_bytes, filename)
-        if doc_url:
-            return {
-                'document_url': doc_url,
-                'filename': filename,
-                'caption': f"📄 *{emp_name} ({emp_id}) — Payslip PDF*\n🔒 Password: Your 10-digit registered mobile number.",
-                'text': f"📄 Payslip PDF sent! 🔒 Password: Your 10-digit mobile number.",
-            }
-        return {'text': "⚠️ Could not generate PDF link right now. Please try again."}
-
-    if cmd == 'hr_attendance_pdf' and attendances:
-        pdf_bytes = generate_attendance_pdf(emp_name, emp_id, phone, attendances)
-        filename = f"{emp_id}_Attendance_4Months.pdf"
-        doc_url = _upload_pdf_to_cloudinary(pdf_bytes, filename)
-        if doc_url:
-            return {
-                'document_url': doc_url,
-                'filename': filename,
-                'caption': f"📄 *{emp_name} ({emp_id}) — Attendance PDF*\n🔒 Password: Your 10-digit registered mobile number.",
-                'text': f"📄 Attendance PDF sent! 🔒 Password: Your 10-digit mobile number.",
-            }
-        return {'text': "⚠️ Could not generate PDF link right now. Please try again."}
 
     return {
         'text': (
