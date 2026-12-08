@@ -376,22 +376,33 @@ class MetaWhatsAppWebhookView(views.APIView):
                             hr_reply = handle_hr_chatbot_message(client, sender_phone, content)
                             if hr_reply:
                                 if hr_reply.get('document_url'):
-                                    bot_res = meta_client.send_document_message(
-                                        to_phone=sender_phone,
-                                        document_url=hr_reply['document_url'],
-                                        filename=hr_reply.get('filename', 'Statement.pdf'),
-                                        caption=hr_reply.get('caption', ''),
+                                    import requests as _req
+                                    _doc_res = _req.post(
+                                        f"{meta_client.base_url}/{meta_client.phone_number_id}/messages",
+                                        json={
+                                            'messaging_product': 'whatsapp',
+                                            'to': sender_phone,
+                                            'type': 'document',
+                                            'document': {
+                                                'link': hr_reply['document_url'],
+                                                'filename': hr_reply.get('filename', 'Statement.pdf'),
+                                                'caption': hr_reply.get('caption', ''),
+                                            },
+                                        },
+                                        headers=meta_client._get_headers(),
+                                        timeout=15,
                                     )
+                                    bot_res = {'success': _doc_res.status_code in (200, 201)}
                                 elif hr_reply.get('buttons'):
                                     bot_res = meta_client.send_interactive_buttons(
-                                        to_phone=sender_phone,
-                                        body_text=hr_reply['text'],
-                                        buttons=hr_reply['buttons'],
+                                        sender_phone,
+                                        hr_reply['text'],
+                                        hr_reply['buttons'],
                                     )
                                 else:
                                     bot_res = meta_client.send_text_message(
-                                        to_phone=sender_phone,
-                                        text=hr_reply['text'],
+                                        sender_phone,
+                                        hr_reply['text'],
                                     )
                                 bot_sent_text = hr_reply['text']
                             else:
