@@ -20,7 +20,7 @@ def _resolve_client(request):
         if c:
             return c
     if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') == 'SUPERADMIN':
-        return Client.objects.filter(is_active=True).order_by('id').first() or Client.objects.order_by('id').first()
+        return Client.objects.filter(status='ACTIVE').order_by('id').first() or Client.objects.order_by('id').first()
     return None
 
 
