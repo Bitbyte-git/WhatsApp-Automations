@@ -376,7 +376,7 @@ class MetaWhatsAppWebhookView(views.APIView):
                             hr_reply = None
                             try:
                                 from apps.chatbot.hr_bot import handle_hr_chatbot_message
-                                hr_reply = handle_hr_chatbot_message(client, sender_phone, content)
+                                hr_reply = handle_hr_chatbot_message(client, from_phone, content)
                             except Exception as _hr_err:
                                 import traceback
                                 print("HR BOT ERROR:", _hr_err, traceback.format_exc())
@@ -388,7 +388,7 @@ class MetaWhatsAppWebhookView(views.APIView):
                                         f"{meta_client.base_url}/{meta_client.phone_number_id}/messages",
                                         json={
                                             'messaging_product': 'whatsapp',
-                                            'to': sender_phone,
+                                            'to': from_phone,
                                             'type': 'document',
                                             'document': {
                                                 'link': hr_reply['document_url'],
@@ -402,13 +402,13 @@ class MetaWhatsAppWebhookView(views.APIView):
                                     bot_res = {'success': _doc_res.status_code in (200, 201)}
                                 elif hr_reply.get('buttons'):
                                     bot_res = meta_client.send_interactive_buttons(
-                                        sender_phone,
+                                        from_phone,
                                         hr_reply['text'],
                                         hr_reply['buttons'],
                                     )
                                 else:
                                     bot_res = meta_client.send_text_message(
-                                        sender_phone,
+                                        from_phone,
                                         hr_reply['text'],
                                     )
                                 bot_sent_text = hr_reply['text']
