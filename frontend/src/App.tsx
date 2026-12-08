@@ -30,6 +30,7 @@ import { TemplatesView } from './views/shared/TemplatesView';
 import { CampaignsView } from './views/shared/CampaignsView';
 import { MessageHistoryView } from './views/shared/MessageHistoryView';
 import { ChatbotView } from './views/shared/ChatbotView';
+import { PayrollAttendanceView } from './views/shared/PayrollAttendanceView';
 import { AnalyticsView } from './views/shared/AnalyticsView';
 import { WalletBillingView } from './views/shared/WalletBillingView';
 import { TransactionsView } from './views/shared/TransactionsView';
@@ -37,11 +38,13 @@ import { SettingsView } from './views/shared/SettingsView';
 
 const LoadingScreen: React.FC = () => (
   <div className="min-h-screen bg-[#F5F7F8] flex flex-col items-center justify-center">
-    <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#075E54] to-[#25D366] flex items-center justify-center text-white shadow-lg mb-4 animate-pulse">
-      <span className="font-extrabold text-2xl tracking-wider">BB</span>
-    </div>
-    <p className="text-sm font-bold text-gray-800">BitByte Technologies</p>
-    <p className="text-xs text-gray-500 mt-1">Connecting to WhatsApp SaaS Engine...</p>
+    <img
+      src="/assets/loading-logo.jpeg"
+      alt="BitByte Technologies"
+      className="w-16 h-16 rounded-2xl object-cover shadow-lg mb-4 animate-pulse"
+    />
+    <p className="text-sm font-bold text-gray-800">Bit Byte Technologies</p>
+    <p className="text-xs text-gray-500 mt-1">Connecting to WhatsApp Engine...</p>
   </div>
 );
 
@@ -59,6 +62,7 @@ const ADMIN_TABS = new Set([
   'service',
   'delivery-logs',
   'chatbot',
+  'hr-payroll',
   'analytics',
   'billing',
   'transactions',
@@ -76,6 +80,7 @@ const CLIENT_TABS = new Set([
   'authentication',
   'service',
   'chatbot',
+  'hr-payroll',
   'team-inbox',
   'delivery-logs',
   'contacts',
@@ -121,6 +126,7 @@ const AdminDashboardApp: React.FC = () => {
       {currentTab === 'service' && <CampaignsView initialCategory="SERVICE" onNavigate={setCurrentTab} />}
       {currentTab === 'delivery-logs' && <MessageHistoryView />}
       {currentTab === 'chatbot' && <ChatbotView />}
+      {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
       {currentTab === 'analytics' && <AnalyticsView />}
       {currentTab === 'billing' && <WalletBillingView />}
       {currentTab === 'transactions' && <TransactionsView />}
@@ -160,6 +166,7 @@ const ClientDashboardApp: React.FC = () => {
       {currentTab === 'authentication' && <ClientAuthenticationView />}
       {currentTab === 'service' && <CampaignsView initialCategory="SERVICE" onNavigate={setCurrentTab} />}
       {currentTab === 'chatbot' && <ChatbotView />}
+      {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
       {currentTab === 'team-inbox' && <InboxView />}
       {currentTab === 'delivery-logs' && <MessageHistoryView />}
       {currentTab === 'contacts' && <ContactsView />}

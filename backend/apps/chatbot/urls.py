@@ -1,11 +1,21 @@
 from django.urls import path, include
 from rest_framework.routers import SimpleRouter
 from apps.chatbot.views import ChatbotConfigViewSet, KnowledgeDocumentViewSet
+from apps.chatbot.hr_views import (
+    HRDataSummaryView,
+    HRDataUploadView,
+    HRRecordDetailView,
+    HRRecordListCreateView,
+)
 
 router = SimpleRouter()
 router.register(r'documents', KnowledgeDocumentViewSet, basename='chatbot-document')
 router.register(r'config', ChatbotConfigViewSet, basename='chatbot-config')
 
 urlpatterns = [
+    path('hr-upload/', HRDataUploadView.as_view(), name='chatbot-hr-upload'),
+    path('hr-summary/', HRDataSummaryView.as_view(), name='chatbot-hr-summary'),
+    path('hr-records/', HRRecordListCreateView.as_view(), name='chatbot-hr-records'),
+    path('hr-records/<int:pk>/', HRRecordDetailView.as_view(), name='chatbot-hr-record-detail'),
     path('', include(router.urls)),
 ]

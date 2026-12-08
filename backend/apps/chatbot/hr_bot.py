@@ -1,0 +1,183 @@
+import random
+import re
+from django.core.cache import cache
+from apps.chatbot.models import EmployeeAttendance, EmployeePayroll
+from apps.chatbot.pdf_generator import generate_attendance_pdf, generate_payroll_pdf
+
+
+def _normalize_phone(phone):
+    digits = re.sub(r'\D', '', str(phone or ''))
+    return digits[-10:] if len(digits) >= 10 else digits
+
+
+def _is_greeting(text):
+    return bool(re.match(r'^(h+i+|h+e+l+o+|h+e+y+)$', (text or '').strip().lower()))
+
+
+def _upload_pdf_to_cloudinary(pdf_bytes, filename):
+    try:
+        from apps.media_library.views import _upload_to_cloudinary
+        res = _upload_to_cloudinary(pdf_bytes, filename, resource_type='raw')
+        return res.get('secure_url') or res.get('url')
+    except Exception:
+        return None
+
+
+def handle_hr_chatbot_message(client, sender_phone, message_text):
+    """
+    SBI-style 5-level WhatsApp Payroll & Attendance Chatbot with OTP verification
+    and password-protected PDF generation.
+    """
+    phone = _normalize_phone(sender_phone)
+    if not phone or not client:
+        return None
+
+    payrolls = list(EmployeePayroll.objects.filter(client=client, phone_number__endswith=phone))
+    attendances = list(EmployeeAttendance.objects.filter(client=client, phone_number__endswith=phone))
+
+    raw_text = (message_text or '').strip()
+    cmd = raw_text.lower()
+
+    # Unregistered number: block access if they send a greeting
+    if not payrolls and not attendances:
+        if _is_greeting(cmd):
+            return {
+                'text': (
+                    "Sorry! Your mobile number is not registered in *Bit Byte Technologies* "
+                    "WhatsApp Payroll & Attendance system. 🔒\n\n"
+                    "Please contact Admin to register your number."
+                )
+            }
+        return None
+
+    emp_name = (payrolls[0].employee_name if payrolls else attendances[0].employee_name).upper()
+    emp_id = payrolls[0].employee_id if payrolls else attendances[0].employee_id
+    otp_key = f"hr_otp_{client.id}_{phone}"
+    auth_key = f"hr_auth_{client.id}_{phone}"
+
+    # Level 1: Greeting -> Send 4-digit OTP
+    if _is_greeting(cmd):
+        otp = str(random.randint(1000, 9999))
+        cache.set(otp_key, otp, timeout=300)
+        cache.delete(auth_key)
+        return {
+            'text': (
+                f"Good Day *{emp_name}* 💚 !\n\n"
+                f"Welcome to *Bit Byte Technologies* WhatsApp Payroll & Attendance 🙏\n"
+                f"Employee ID: `{emp_id}`\n\n"
+                f"🔐 *Security Verification:*\n"
+                f"Please reply with this 4-digit OTP to continue: *{otp}*"
+            )
+        }
+
+    # Level 2: OTP Verification -> Main Menu
+    saved_otp = cache.get(otp_key)
+    if saved_otp and raw_text == saved_otp:
+        cache.delete(otp_key)
+        cache.set(auth_key, True, timeout=900)
+        return {
+            'text': (
+                f"✅ Verified! Welcome *{emp_name}* ({emp_id}).\n\n"
+                f"Explore our Services 👇"
+            ),
+            'buttons': [
+                {'id': 'hr_payroll', 'title': '💰 Payroll'},
+                {'id': 'hr_attendance', 'title': '📅 Attendance'},
+            ],
+        }
+
+    # Require OTP verification before accessing any data
+    if not cache.get(auth_key):
+        return {
+            'text': (
+                "🔒 Please verify your identity first.\n\n"
+                "Type *\"Hi\"* to receive a new 4-digit OTP."
+            )
+        }
+
+    if cmd in ('hr_menu', 'menu', 'main menu'):
+        return {
+            'text': f"🏠 *Main Menu — {emp_name} ({emp_id})*\n\nChoose a service 👇",
+            'buttons': [
+                {'id': 'hr_payroll', 'title': '💰 Payroll'},
+                {'id': 'hr_attendance', 'title': '📅 Attendance'},
+            ],
+        }
+
+    # Level 3: Payroll Summary + PDF Download button
+    if cmd in ('hr_payroll', 'payroll', 'salary', 'payslip'):
+        if not payrolls:
+            return {'text': f"No payroll records found for *{emp_name}* ({emp_id})."}
+        lines = [f"💰 *4-Month Payroll Summary — {emp_name} ({emp_id})*\n"]
+        for p in payrolls[:4]:
+            lines.append(
+                f"📆 *{p.month}*\n"
+                f"• Gross: ₹{p.gross_salary:,.2f} | Net: *₹{p.net_salary:,.2f}*\n"
+                f"• PF: ₹{p.pf_deduction:,.2f} | TDS: ₹{p.tds:,.2f} | LOP: ₹{p.loss_of_pay:,.2f}\n"
+                f"• Status: {p.payment_status} ({p.payment_date})\n"
+            )
+        return {
+            'text': "\n".join(lines),
+            'buttons': [
+                {'id': 'hr_payroll_pdf', 'title': '📄 Payslip PDF'},
+                {'id': 'hr_attendance', 'title': '📅 Attendance'},
+                {'id': 'hr_menu', 'title': '🏠 Main Menu'},
+            ],
+        }
+
+    # Level 3b: Attendance Summary + PDF Download button
+    if cmd in ('hr_attendance', 'attendance'):
+        if not attendances:
+            return {'text': f"No attendance records found for *{emp_name}* ({emp_id})."}
+        lines = [f"📅 *4-Month Attendance Summary — {emp_name} ({emp_id})*\n"]
+        for a in attendances[:4]:
+            lines.append(
+                f"📆 *{a.month}*\n"
+                f"• Present: *{a.present_days}/{a.total_working_days}* ({a.attendance_percentage}%)\n"
+                f"• Absent: {a.absent_days} | Leave: {a.leave_days} | Late: {a.late_marks} | OT: {a.overtime_hours}h\n"
+            )
+        return {
+            'text': "\n".join(lines),
+            'buttons': [
+                {'id': 'hr_attendance_pdf', 'title': '📄 Attendance PDF'},
+                {'id': 'hr_payroll', 'title': '💰 Payroll'},
+                {'id': 'hr_menu', 'title': '🏠 Main Menu'},
+            ],
+        }
+
+    # Level 4: Password-Protected PDF Generation
+    if cmd == 'hr_payroll_pdf' and payrolls:
+        pdf_bytes = generate_payroll_pdf(emp_name, emp_id, phone, payrolls)
+        filename = f"{emp_id}_Payslip_4Months.pdf"
+        doc_url = _upload_pdf_to_cloudinary(pdf_bytes, filename)
+        if doc_url:
+            return {
+                'document_url': doc_url,
+                'filename': filename,
+                'caption': f"📄 *{emp_name} ({emp_id}) — Payslip PDF*\n🔒 Password: Your 10-digit registered mobile number.",
+                'text': f"📄 Payslip PDF sent! 🔒 Password: Your 10-digit mobile number.",
+            }
+        return {'text': "⚠️ Could not generate PDF link right now. Please try again."}
+
+    if cmd == 'hr_attendance_pdf' and attendances:
+        pdf_bytes = generate_attendance_pdf(emp_name, emp_id, phone, attendances)
+        filename = f"{emp_id}_Attendance_4Months.pdf"
+        doc_url = _upload_pdf_to_cloudinary(pdf_bytes, filename)
+        if doc_url:
+            return {
+                'document_url': doc_url,
+                'filename': filename,
+                'caption': f"📄 *{emp_name} ({emp_id}) — Attendance PDF*\n🔒 Password: Your 10-digit registered mobile number.",
+                'text': f"📄 Attendance PDF sent! 🔒 Password: Your 10-digit mobile number.",
+            }
+        return {'text': "⚠️ Could not generate PDF link right now. Please try again."}
+
+    return {
+        'text': (
+            "Sorry! We couldn't recognize your input. 😔\n\n"
+            "Please type *\"Hi\"* to access the main menu."
+        ),
+        'buttons': [
+            {'id': 'hr_menu', 'title': '🏠 Main Menu'},
+        ],
+    }

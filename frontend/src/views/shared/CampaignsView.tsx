@@ -309,8 +309,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       return;
     }
 
-    if (selectedTemplate?.header_type === 'DOCUMENT' && !headerMediaUrl.trim()) {
-      setAlertError('This Meta template requires a Header PDF Document URL. Please enter the document URL before sending.');
+    if (selectedTemplate?.header_type === 'DOCUMENT' && !effectiveHeaderImage) {
+      setAlertError('This Meta template requires a Header PDF / Document. Please upload or select a document below before sending.');
       return;
     }
 
@@ -559,7 +559,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   };
 
   // Load images on mount
-  useEffect(() => { loadImages(); }, []);
+  // Start with a clean media upload zone on page load / new campaign
 
   if (selectedCampaignId) {
     return (

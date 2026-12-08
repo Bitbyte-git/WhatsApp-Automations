@@ -88,3 +88,66 @@ class KnowledgeDocument(TimeStampedModel):
 
     def __str__(self):
         return f"{self.title} ({self.client.name})"
+
+
+class EmployeePayroll(TimeStampedModel):
+    """Stores monthly payroll records uploaded via Excel per client."""
+    client = models.ForeignKey(
+        'clients.Client',
+        on_delete=models.CASCADE,
+        related_name='employee_payrolls',
+        db_index=True,
+    )
+    employee_id = models.CharField(max_length=32, db_index=True)
+    employee_name = models.CharField(max_length=120)
+    phone_number = models.CharField(max_length=15, db_index=True)
+    department = models.CharField(max_length=100, blank=True)
+    designation = models.CharField(max_length=100, blank=True)
+    month = models.CharField(max_length=30, db_index=True)
+    basic_salary = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    hra = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    allowances = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    gross_salary = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    pf_deduction = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    esi_deduction = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    tds = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    loss_of_pay = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    net_salary = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    payment_status = models.CharField(max_length=30, default='Paid')
+    payment_date = models.CharField(max_length=30, blank=True)
+
+    class Meta:
+        unique_together = ('client', 'employee_id', 'month')
+        ordering = ['employee_id', '-created_at']
+
+    def __str__(self):
+        return f"{self.employee_id} - {self.employee_name} ({self.month})"
+
+
+class EmployeeAttendance(TimeStampedModel):
+    """Stores monthly attendance records uploaded via Excel per client."""
+    client = models.ForeignKey(
+        'clients.Client',
+        on_delete=models.CASCADE,
+        related_name='employee_attendances',
+        db_index=True,
+    )
+    employee_id = models.CharField(max_length=32, db_index=True)
+    employee_name = models.CharField(max_length=120)
+    phone_number = models.CharField(max_length=15, db_index=True)
+    department = models.CharField(max_length=100, blank=True)
+    month = models.CharField(max_length=30, db_index=True)
+    total_working_days = models.PositiveIntegerField(default=0)
+    present_days = models.PositiveIntegerField(default=0)
+    absent_days = models.PositiveIntegerField(default=0)
+    leave_days = models.PositiveIntegerField(default=0)
+    late_marks = models.PositiveIntegerField(default=0)
+    overtime_hours = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    attendance_percentage = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+
+    class Meta:
+        unique_together = ('client', 'employee_id', 'month')
+        ordering = ['employee_id', '-created_at']
+
+    def __str__(self):
+        return f"{self.employee_id} - {self.employee_name} ({self.month})"

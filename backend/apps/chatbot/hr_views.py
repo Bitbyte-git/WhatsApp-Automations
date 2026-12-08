@@ -1,0 +1,324 @@
+from decimal import Decimal, InvalidOperation
+import re
+
+from rest_framework import permissions, status
+from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.chatbot.models import EmployeeAttendance, EmployeePayroll
+
+
+def _to_decimal(val, default='0'):
+    if val is None or val == '' or val == '-':
+        return Decimal(default)
+    try:
+        cleaned = str(val).replace(',', '').replace('%', '').replace('*', '').strip()
+        return Decimal(cleaned) if cleaned else Decimal(default)
+    except (InvalidOperation, ValueError):
+        return Decimal(default)
+
+
+def _to_int(val, default=0):
+    try:
+        return int(float(str(val).strip())) if val not in (None, '', '-') else default
+    except (ValueError, TypeError):
+        return default
+
+
+def _normalize_phone(val):
+    digits = re.sub(r'\D', '', str(val or ''))
+    return digits[-10:] if len(digits) >= 10 else digits
+
+
+class HRDataUploadView(APIView):
+    """
+    Uploads Payroll or Attendance Excel (.xlsx) and stores records per client.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        client = getattr(request.user, 'client', None)
+        if not client:
+            return Response({'error': 'No client workspace linked to this user.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        file_obj = request.FILES.get('file')
+        data_type = (request.data.get('data_type') or '').strip().lower()
+        if not file_obj:
+            return Response({'error': 'Please upload an Excel (.xlsx) file.'}, status=status.HTTP_400_BAD_REQUEST)
+        if data_type not in ('payroll', 'attendance'):
+            return Response({'error': 'data_type must be "payroll" or "attendance".'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            import openpyxl
+            wb = openpyxl.load_workbook(file_obj, data_only=True)
+            ws = wb.active
+        except Exception as exc:
+            return Response({'error': f'Invalid Excel file: {exc}'}, status=status.HTTP_400_BAD_REQUEST)
+
+        rows = list(ws.iter_rows(values_only=True))
+        header_idx = None
+        for idx, row in enumerate(rows[:10]):
+            if row and any(str(c or '').strip().lower() == 'employee_id' for c in row):
+                header_idx = idx
+                break
+
+        if header_idx is None:
+            return Response(
+                {'error': 'Could not find "Employee_ID" header row in the uploaded Excel.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        headers = [str(c or '').strip() for c in rows[header_idx]]
+        col_map = {h: i for i, h in enumerate(headers) if h}
+        imported = 0
+
+        for row in rows[header_idx + 1:]:
+            if not row:
+                continue
+            emp_id = str(row[col_map.get('Employee_ID', 0)] or '').strip()
+            if not emp_id or emp_id.lower() == 'employee_id':
+                continue
+
+            def get_val(name, fallback=None):
+                i = col_map.get(name)
+                return row[i] if i is not None and i < len(row) else fallback
+
+            emp_name = str(get_val('Employee_Name', '') or '').strip()
+            phone = _normalize_phone(get_val('Phone_Number', ''))
+            dept = str(get_val('Department', '') or '').strip()
+            month = str(get_val('Month', '') or '').strip()
+            if not month:
+                continue
+
+            if data_type == 'payroll':
+                EmployeePayroll.objects.update_or_create(
+                    client=client,
+                    employee_id=emp_id,
+                    month=month,
+                    defaults={
+                        'employee_name': emp_name,
+                        'phone_number': phone,
+                        'department': dept,
+                        'designation': str(get_val('Designation', '') or '').strip(),
+                        'basic_salary': _to_decimal(get_val('Basic_Salary')),
+                        'hra': _to_decimal(get_val('HRA')),
+                        'allowances': _to_decimal(get_val('Allowances')),
+                        'gross_salary': _to_decimal(get_val('Gross_Salary')),
+                        'pf_deduction': _to_decimal(get_val('PF_Deduction')),
+                        'esi_deduction': _to_decimal(get_val('ESI_Deduction')),
+                        'tds': _to_decimal(get_val('TDS')),
+                        'loss_of_pay': _to_decimal(get_val('Loss_Of_Pay')),
+                        'net_salary': _to_decimal(get_val('Net_Salary')),
+                        'payment_status': str(get_val('Payment_Status', 'Paid') or 'Paid').strip(),
+                        'payment_date': str(get_val('Payment_Date', '') or '').strip(),
+                    },
+                )
+            else:
+                EmployeeAttendance.objects.update_or_create(
+                    client=client,
+                    employee_id=emp_id,
+                    month=month,
+                    defaults={
+                        'employee_name': emp_name,
+                        'phone_number': phone,
+                        'department': dept,
+                        'total_working_days': _to_int(get_val('Total_Working_Days')),
+                        'present_days': _to_int(get_val('Present_Days')),
+                        'absent_days': _to_int(get_val('Absent_Days')),
+                        'leave_days': _to_int(get_val('Leave_Days')),
+                        'late_marks': _to_int(get_val('Late_Marks')),
+                        'overtime_hours': _to_decimal(get_val('Overtime_Hours')),
+                        'attendance_percentage': _to_decimal(get_val('Attendance_Percentage')),
+                    },
+                )
+            imported += 1
+
+        return Response(
+            {
+                'success': True,
+                'data_type': data_type,
+                'imported_count': imported,
+                'message': f'Successfully imported {imported} {data_type} records.',
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class HRDataSummaryView(APIView):
+    """Returns counts of uploaded Payroll & Attendance records for the current client."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        client = getattr(request.user, 'client', None)
+        if not client:
+            return Response({'payroll_count': 0, 'attendance_count': 0})
+        return Response(
+            {
+                'payroll_count': EmployeePayroll.objects.filter(client=client).count(),
+                'attendance_count': EmployeeAttendance.objects.filter(client=client).count(),
+            }
+        )
+
+
+def _serialize_payroll(p):
+    return {
+        'id': p.id,
+        'employee_id': p.employee_id,
+        'employee_name': p.employee_name,
+        'phone_number': p.phone_number,
+        'department': p.department,
+        'designation': p.designation,
+        'month': p.month,
+        'basic_salary': str(p.basic_salary),
+        'hra': str(p.hra),
+        'allowances': str(p.allowances),
+        'gross_salary': str(p.gross_salary),
+        'pf_deduction': str(p.pf_deduction),
+        'esi_deduction': str(p.esi_deduction),
+        'tds': str(p.tds),
+        'loss_of_pay': str(p.loss_of_pay),
+        'net_salary': str(p.net_salary),
+        'payment_status': p.payment_status,
+        'payment_date': p.payment_date,
+    }
+
+
+def _serialize_attendance(a):
+    return {
+        'id': a.id,
+        'employee_id': a.employee_id,
+        'employee_name': a.employee_name,
+        'phone_number': a.phone_number,
+        'department': a.department,
+        'month': a.month,
+        'total_working_days': a.total_working_days,
+        'present_days': a.present_days,
+        'absent_days': a.absent_days,
+        'leave_days': a.leave_days,
+        'late_marks': a.late_marks,
+        'overtime_hours': str(a.overtime_hours),
+        'attendance_percentage': str(a.attendance_percentage),
+    }
+
+
+class HRRecordListCreateView(APIView):
+    """List or manually create Payroll / Attendance records."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        client = getattr(request.user, 'client', None)
+        if not client:
+            return Response({'results': []})
+        data_type = (request.query_params.get('data_type') or 'payroll').lower()
+        if data_type == 'attendance':
+            qs = EmployeeAttendance.objects.filter(client=client).order_by('employee_id', '-created_at')
+            return Response({'results': [_serialize_attendance(a) for a in qs]})
+        qs = EmployeePayroll.objects.filter(client=client).order_by('employee_id', '-created_at')
+        return Response({'results': [_serialize_payroll(p) for p in qs]})
+
+    def post(self, request):
+        client = getattr(request.user, 'client', None)
+        if not client:
+            return Response({'error': 'No client workspace linked.'}, status=status.HTTP_400_BAD_REQUEST)
+        data = request.data
+        data_type = (data.get('data_type') or 'payroll').lower()
+        emp_id = str(data.get('employee_id') or '').strip()
+        month = str(data.get('month') or '').strip()
+        if not emp_id or not month:
+            return Response({'error': 'employee_id and month are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if data_type == 'attendance':
+            obj, _ = EmployeeAttendance.objects.update_or_create(
+                client=client,
+                employee_id=emp_id,
+                month=month,
+                defaults={
+                    'employee_name': str(data.get('employee_name') or '').strip(),
+                    'phone_number': _normalize_phone(data.get('phone_number')),
+                    'department': str(data.get('department') or '').strip(),
+                    'total_working_days': _to_int(data.get('total_working_days')),
+                    'present_days': _to_int(data.get('present_days')),
+                    'absent_days': _to_int(data.get('absent_days')),
+                    'leave_days': _to_int(data.get('leave_days')),
+                    'late_marks': _to_int(data.get('late_marks')),
+                    'overtime_hours': _to_decimal(data.get('overtime_hours')),
+                    'attendance_percentage': _to_decimal(data.get('attendance_percentage')),
+                },
+            )
+            return Response(_serialize_attendance(obj), status=status.HTTP_201_CREATED)
+
+        obj, _ = EmployeePayroll.objects.update_or_create(
+            client=client,
+            employee_id=emp_id,
+            month=month,
+            defaults={
+                'employee_name': str(data.get('employee_name') or '').strip(),
+                'phone_number': _normalize_phone(data.get('phone_number')),
+                'department': str(data.get('department') or '').strip(),
+                'designation': str(data.get('designation') or '').strip(),
+                'basic_salary': _to_decimal(data.get('basic_salary')),
+                'hra': _to_decimal(data.get('hra')),
+                'allowances': _to_decimal(data.get('allowances')),
+                'gross_salary': _to_decimal(data.get('gross_salary')),
+                'pf_deduction': _to_decimal(data.get('pf_deduction')),
+                'esi_deduction': _to_decimal(data.get('esi_deduction')),
+                'tds': _to_decimal(data.get('tds')),
+                'loss_of_pay': _to_decimal(data.get('loss_of_pay')),
+                'net_salary': _to_decimal(data.get('net_salary')),
+                'payment_status': str(data.get('payment_status') or 'Paid').strip(),
+                'payment_date': str(data.get('payment_date') or '').strip(),
+            },
+        )
+        return Response(_serialize_payroll(obj), status=status.HTTP_201_CREATED)
+
+
+class HRRecordDetailView(APIView):
+    """Update or delete a single Payroll / Attendance record."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, pk):
+        client = getattr(request.user, 'client', None)
+        data = request.data
+        data_type = (data.get('data_type') or request.query_params.get('data_type') or 'payroll').lower()
+        if data_type == 'attendance':
+            obj = EmployeeAttendance.objects.filter(id=pk, client=client).first()
+            if not obj:
+                return Response({'error': 'Record not found.'}, status=status.HTTP_404_NOT_FOUND)
+            for f in ('employee_id', 'employee_name', 'department', 'month'):
+                if f in data:
+                    setattr(obj, f, str(data[f] or '').strip())
+            if 'phone_number' in data:
+                obj.phone_number = _normalize_phone(data['phone_number'])
+            for f in ('total_working_days', 'present_days', 'absent_days', 'leave_days', 'late_marks'):
+                if f in data:
+                    setattr(obj, f, _to_int(data[f]))
+            for f in ('overtime_hours', 'attendance_percentage'):
+                if f in data:
+                    setattr(obj, f, _to_decimal(data[f]))
+            obj.save()
+            return Response(_serialize_attendance(obj))
+
+        obj = EmployeePayroll.objects.filter(id=pk, client=client).first()
+        if not obj:
+            return Response({'error': 'Record not found.'}, status=status.HTTP_404_NOT_FOUND)
+        for f in ('employee_id', 'employee_name', 'department', 'designation', 'month', 'payment_status', 'payment_date'):
+            if f in data:
+                setattr(obj, f, str(data[f] or '').strip())
+        if 'phone_number' in data:
+            obj.phone_number = _normalize_phone(data['phone_number'])
+        for f in ('basic_salary', 'hra', 'allowances', 'gross_salary', 'pf_deduction', 'esi_deduction', 'tds', 'loss_of_pay', 'net_salary'):
+            if f in data:
+                setattr(obj, f, _to_decimal(data[f]))
+        obj.save()
+        return Response(_serialize_payroll(obj))
+
+    def delete(self, request, pk):
+        client = getattr(request.user, 'client', None)
+        data_type = (request.query_params.get('data_type') or 'payroll').lower()
+        model = EmployeeAttendance if data_type == 'attendance' else EmployeePayroll
+        deleted, _ = model.objects.filter(id=pk, client=client).delete()
+        if not deleted:
+            return Response({'error': 'Record not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'success': True})

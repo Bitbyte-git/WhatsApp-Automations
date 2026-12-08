@@ -372,7 +372,30 @@ class MetaWhatsAppWebhookView(views.APIView):
                         )
 
                         if meta_client.is_configured and bot_allowed:
-                            greeting_name = sender_name or 'there'
+                            from apps.chatbot.hr_bot import handle_hr_chatbot_message
+                            hr_reply = handle_hr_chatbot_message(client, sender_phone, content)
+                            if hr_reply:
+                                if hr_reply.get('document_url'):
+                                    bot_res = meta_client.send_document_message(
+                                        to_phone=sender_phone,
+                                        document_url=hr_reply['document_url'],
+                                        filename=hr_reply.get('filename', 'Statement.pdf'),
+                                        caption=hr_reply.get('caption', ''),
+                                    )
+                                elif hr_reply.get('buttons'):
+                                    bot_res = meta_client.send_interactive_buttons(
+                                        to_phone=sender_phone,
+                                        body_text=hr_reply['text'],
+                                        buttons=hr_reply['buttons'],
+                                    )
+                                else:
+                                    bot_res = meta_client.send_text_message(
+                                        to_phone=sender_phone,
+                                        text=hr_reply['text'],
+                                    )
+                                bot_sent_text = hr_reply['text']
+                            else:
+                                greeting_name = sender_name or 'there'
 
                             # 1. Interactive Menu Flow (Configured by Admin/Client in Dashboard)
                             if flow_enabled and menu_items:
