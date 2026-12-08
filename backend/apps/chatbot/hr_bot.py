@@ -95,10 +95,17 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
             ],
         }
 
-    # Require OTP verification before accessing any payroll/attendance data;
-    # otherwise let normal greetings ("Hi") fall through to the Services Menu!
+    # Require OTP verification only when accessing Payroll / Attendance;
+    # let all other service menu taps ("Web Applications", "Hi", etc.) pass through!
     if not cache.get(auth_key):
-        if _is_greeting(cmd):
+        is_hr_action = (
+            cmd in ('hr_payroll', 'hr_attendance', 'hr_menu', 'payroll', 'attendance', 'salary', 'payslip')
+            or cmd.startswith('hr_payroll_pdf')
+            or cmd.startswith('hr_attendance_pdf')
+            or 'payroll' in cmd
+            or 'attendance' in cmd
+        )
+        if not is_hr_action:
             return None
         return {
             'text': (
@@ -116,47 +123,52 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
             ],
         }
 
-    # Level 4: Password-Protected PDF Generation (All Months or Specific Month)
-    if cmd.startswith('hr_payroll_pdf') or ('payslip' in cmd and 'pdf' in cmd):
-        if not payrolls:
-            return {'text': f"No payroll records found for *{emp_name}* ({emp_id})."}
-        selected = payrolls
-        label = "4Months"
-        for p in payrolls:
-            if p.month.lower() in cmd:
-                selected = [p]
-                label = p.month
-                break
-        pdf_bytes = generate_payroll_pdf(emp_name, emp_id, phone, selected)
-        filename = f"{emp_id}_Payslip_{label}.pdf"
-        return {
-            'pdf_bytes': pdf_bytes,
-            'filename': filename,
-            'caption': f"📄 *{emp_name} ({emp_id}) — Payslip ({label})*\n🔒 Password: Your 10-digit registered mobile number.",
-            'text': f"📄 Payslip PDF ({label}) sent! 🔒 Password: Your 10-digit mobile number.",
-        }
+    last_key = f"hr_last_{client.id}_{phone}"
 
-    if cmd.startswith('hr_attendance_pdf') or ('attendance' in cmd and 'pdf' in cmd):
-        if not attendances:
-            return {'text': f"No attendance records found for *{emp_name}* ({emp_id})."}
-        selected = attendances
-        label = "4Months"
-        for a in attendances:
-            if a.month.lower() in cmd:
-                selected = [a]
-                label = a.month
-                break
-        pdf_bytes = generate_attendance_pdf(emp_name, emp_id, phone, selected)
-        filename = f"{emp_id}_Attendance_{label}.pdf"
-        return {
-            'pdf_bytes': pdf_bytes,
-            'filename': filename,
-            'caption': f"📄 *{emp_name} ({emp_id}) — Attendance ({label})*\n🔒 Password: Your 10-digit registered mobile number.",
-            'text': f"📄 Attendance PDF ({label}) sent! 🔒 Password: Your 10-digit mobile number.",
-        }
+    # Level 4: Password-Protected PDF Generation (All Months or Specific Month)
+    is_pdf_req = cmd.startswith('hr_payroll_pdf') or cmd.startswith('hr_attendance_pdf') or ('pdf' in cmd)
+    if is_pdf_req:
+        is_att_pdf = cmd.startswith('hr_attendance_pdf') or ('attendance' in cmd) or (cache.get(last_key) == 'attendance' and 'payroll' not in cmd and 'payslip' not in cmd)
+        if is_att_pdf:
+            if not attendances:
+                return {'text': f"No attendance records found for *{emp_name}* ({emp_id})."}
+            selected = attendances
+            label = "4Months"
+            for a in attendances:
+                if a.month.lower() in cmd:
+                    selected = [a]
+                    label = a.month
+                    break
+            pdf_bytes = generate_attendance_pdf(emp_name, emp_id, phone, selected)
+            filename = f"{emp_id}_Attendance_{label}.pdf"
+            return {
+                'pdf_bytes': pdf_bytes,
+                'filename': filename,
+                'caption': f"📄 *{emp_name} ({emp_id}) — Attendance ({label})*\n🔒 Password: Your 10-digit registered mobile number.",
+                'text': f"📄 Attendance PDF ({label}) sent! 🔒 Password: Your 10-digit mobile number.",
+            }
+        else:
+            if not payrolls:
+                return {'text': f"No payroll records found for *{emp_name}* ({emp_id})."}
+            selected = payrolls
+            label = "4Months"
+            for p in payrolls:
+                if p.month.lower() in cmd:
+                    selected = [p]
+                    label = p.month
+                    break
+            pdf_bytes = generate_payroll_pdf(emp_name, emp_id, phone, selected)
+            filename = f"{emp_id}_Payslip_{label}.pdf"
+            return {
+                'pdf_bytes': pdf_bytes,
+                'filename': filename,
+                'caption': f"📄 *{emp_name} ({emp_id}) — Payslip ({label})*\n🔒 Password: Your 10-digit registered mobile number.",
+                'text': f"📄 Payslip PDF ({label}) sent! 🔒 Password: Your 10-digit mobile number.",
+            }
 
     # Level 3: Payroll Summary + PDF Download button
     if cmd in ('hr_payroll', 'payroll', 'salary', 'payslip') or 'payroll' in cmd:
+        cache.set(last_key, 'payroll', timeout=600)
         if not payrolls:
             return {'text': f"No payroll records found for *{emp_name}* ({emp_id})."}
         lines = [f"💰 *4-Month Payroll Summary — {emp_name} ({emp_id})*\n"]
@@ -178,6 +190,7 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
 
     # Level 3b: Attendance Summary + PDF Download button
     if cmd in ('hr_attendance', 'attendance') or 'attendance' in cmd:
+        cache.set(last_key, 'attendance', timeout=600)
         if not attendances:
             return {'text': f"No attendance records found for *{emp_name}* ({emp_id})."}
         lines = [f"📅 *4-Month Attendance Summary — {emp_name} ({emp_id})*\n"]
