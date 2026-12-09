@@ -144,6 +144,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             footer_text=validated.get('footer_text', ''),
             buttons=validated.get('buttons', []),
             header_type=validated.get('header_type', 'NONE'),
+            carousel_cards=request.data.get('carousel_cards'),
         )
         if not meta_res.get('success'):
             return Response(

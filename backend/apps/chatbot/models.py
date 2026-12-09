@@ -162,6 +162,32 @@ class LeaveRequest(TimeStampedModel):
         return f"{self.employee_id} - {self.leave_type} ({self.status})"
 
 
+class ProductInquiry(TimeStampedModel):
+    """Stores customer Book Now / Request Call Back clicks from Carousel campaigns."""
+    ACTION_CHOICES = [
+        ('BOOKED', 'Book Now'),
+        ('CALLBACK', 'Request Call Back'),
+    ]
+
+    client = models.ForeignKey(
+        'clients.Client',
+        on_delete=models.CASCADE,
+        related_name='product_inquiries',
+        db_index=True,
+    )
+    customer_name = models.CharField(max_length=120, blank=True)
+    phone_number = models.CharField(max_length=20, db_index=True)
+    product_code = models.CharField(max_length=64, db_index=True)
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES, default='BOOKED')
+    status = models.CharField(max_length=20, default='NEW', db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.phone_number} - {self.product_code} ({self.action})"
+
+
 class EmployeeAttendance(TimeStampedModel):
     """Stores monthly attendance records uploaded via Excel per client."""
     client = models.ForeignKey(
@@ -227,3 +253,29 @@ class LeaveRequest(TimeStampedModel):
 
     def __str__(self):
         return f"{self.employee_id} - {self.leave_type} ({self.status})"
+
+
+class ProductInquiry(TimeStampedModel):
+    """Stores customer Book Now / Request Call Back clicks from Carousel campaigns."""
+    ACTION_CHOICES = [
+        ('BOOKED', 'Book Now'),
+        ('CALLBACK', 'Request Call Back'),
+    ]
+
+    client = models.ForeignKey(
+        'clients.Client',
+        on_delete=models.CASCADE,
+        related_name='product_inquiries',
+        db_index=True,
+    )
+    customer_name = models.CharField(max_length=120, blank=True)
+    phone_number = models.CharField(max_length=20, db_index=True)
+    product_code = models.CharField(max_length=64, db_index=True)
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES, default='BOOKED')
+    status = models.CharField(max_length=20, default='NEW', db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.phone_number} - {self.product_code} ({self.action})"

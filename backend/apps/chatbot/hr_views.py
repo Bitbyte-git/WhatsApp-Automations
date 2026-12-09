@@ -6,7 +6,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.chatbot.models import EmployeeAttendance, EmployeePayroll, LeaveRequest
+from apps.chatbot.models import EmployeeAttendance, EmployeePayroll, LeaveRequest, ProductInquiry
 from apps.clients.models import Client
 
 
@@ -447,3 +447,31 @@ class LeaveRequestActionView(APIView):
             pass
 
         return Response({'success': True, 'leave': _serialize_leave(lr), 'whatsapp_notified': notified})
+
+
+class ProductInquiryListView(APIView):
+    """Lists all Carousel Book Now / Request Call Back leads."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        client = _resolve_client(request)
+        if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN'):
+            qs = ProductInquiry.objects.all().order_by('-created_at')
+        elif client:
+            qs = ProductInquiry.objects.filter(client=client).order_by('-created_at')
+        else:
+            qs = ProductInquiry.objects.none()
+        return Response({
+            'results': [
+                {
+                    'id': q.id,
+                    'customer_name': q.customer_name,
+                    'phone_number': q.phone_number,
+                    'product_code': q.product_code,
+                    'action': q.action,
+                    'status': q.status,
+                    'created_at': q.created_at.strftime('%d-%b-%Y %I:%M %p') if q.created_at else '',
+                }
+                for q in qs
+            ]
+        })

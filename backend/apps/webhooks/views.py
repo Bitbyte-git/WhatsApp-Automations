@@ -376,6 +376,27 @@ class MetaWhatsAppWebhookView(views.APIView):
 
                         if meta_client.is_configured and bot_allowed:
                             greeting_name = sender_name or 'there'
+                            _payload_str = (interactive_id or content or '').strip()
+                            if _payload_str.upper().startswith('BOOK:') or _payload_str.upper().startswith('CALL:'):
+                                from apps.chatbot.models import ProductInquiry
+                                _act = 'BOOKED' if _payload_str.upper().startswith('BOOK:') else 'CALLBACK'
+                                _pcode = _payload_str.split(':', 1)[1].strip()
+                                ProductInquiry.objects.create(
+                                    client=client,
+                                    customer_name=sender_name or '',
+                                    phone_number=from_phone,
+                                    product_code=_pcode,
+                                    action=_act,
+                                )
+                                _reply_msg = (
+                                    "🎉 Thank you! Your booking is confirmed. Our team will contact you shortly!"
+                                    if _act == 'BOOKED'
+                                    else "📞 Thank you! Our team will call you back within 24 hours!"
+                                )
+                                bot_res = meta_client.send_text_message(from_phone, _reply_msg)
+                                bot_sent_text = _reply_msg
+                                continue
+
                             hr_reply = None
                             try:
                                 from apps.chatbot.hr_bot import handle_hr_chatbot_message

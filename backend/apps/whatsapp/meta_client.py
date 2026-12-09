@@ -323,12 +323,36 @@ class MetaCloudAPIClient:
         except requests.exceptions.RequestException as e:
             return {'success': False, 'error': str(e)}
 
-    def _build_template_components(self, category, body_text, header_text='', footer_text='', buttons=None, header_type='NONE'):
+    def _build_template_components(self, category, body_text, header_text='', footer_text='', buttons=None, header_type='NONE', carousel_cards=None):
         """
         Builds Meta-compliant template components payload shared by create and edit endpoints.
         """
         import re
         components = []
+
+        if carousel_cards and isinstance(carousel_cards, list):
+            sample_handle = self.upload_template_sample_handle('IMAGE')
+            cards_payload = []
+            for card in carousel_cards[:10]:
+                hdr_comp = {'type': 'HEADER', 'format': 'IMAGE'}
+                if sample_handle:
+                    hdr_comp['example'] = {'header_handle': [sample_handle]}
+                card_comps = [
+                    hdr_comp,
+                    {'type': 'BODY', 'text': str(card.get('body') or 'Product Details')[:160]},
+                    {
+                        'type': 'BUTTONS',
+                        'buttons': [
+                            {'type': 'QUICK_REPLY', 'text': str(card.get('btn1') or 'Book Now')[:25]},
+                            {'type': 'QUICK_REPLY', 'text': str(card.get('btn2') or 'Request Call Back')[:25]},
+                        ],
+                    },
+                ]
+                cards_payload.append({'components': card_comps})
+            return [
+                {'type': 'BODY', 'text': (body_text or 'Explore our products:').strip()[:1024]},
+                {'type': 'CAROUSEL', 'cards': cards_payload},
+            ]
 
         if category.upper() == 'AUTHENTICATION':
             return [
@@ -403,7 +427,7 @@ class MetaCloudAPIClient:
 
         return components
 
-    def create_template(self, name, category, language, body_text, header_text='', footer_text='', buttons=None, header_type='NONE'):
+    def create_template(self, name, category, language, body_text, header_text='', footer_text='', buttons=None, header_type='NONE', carousel_cards=None):
         """
         Submits a new WhatsApp message template directly to Meta Graph API for review & approval.
         """
@@ -418,6 +442,7 @@ class MetaCloudAPIClient:
             footer_text=footer_text,
             buttons=buttons,
             header_type=header_type,
+            carousel_cards=carousel_cards,
         )
 
         # Sanitize template name: lowercase, letters/numbers/underscores only
@@ -462,6 +487,7 @@ class MetaCloudAPIClient:
             footer_text=footer_text,
             buttons=buttons,
             header_type=header_type,
+            carousel_cards=carousel_cards,
         )
         url = f"{self.base_url}/{meta_template_id}"
         try:

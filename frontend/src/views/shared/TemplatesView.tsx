@@ -181,7 +181,11 @@ export const TemplatesView: React.FC = () => {
 
   // Template Form State
   const [wizardStep, setWizardStep] = useState<1 | 2>(1);
-  const [templateSubType, setTemplateSubType] = useState<'DEFAULT' | 'CATALOGUE' | 'CALL_PERMISSION' | 'OTP'>('DEFAULT');
+  const [templateSubType, setTemplateSubType] = useState<'DEFAULT' | 'CATALOGUE' | 'CAROUSEL' | 'LIMITED_TIME_OFFER' | 'CALL_PERMISSION' | 'OTP'>('DEFAULT');
+  const [carouselCards, setCarouselCards] = useState<Array<{ body: string; btn1: string; btn2: string }>>([
+    { body: 'Product 1 — Price: Rs. 1,999', btn1: 'Book Now', btn2: 'Request Call Back' },
+    { body: 'Product 2 — Price: Rs. 2,499', btn1: 'Book Now', btn2: 'Request Call Back' },
+  ]);
   const [name, setName] = useState('');
   const [category, setCategory] = useState<'MARKETING' | 'UTILITY' | 'AUTHENTICATION'>('MARKETING');
   const [language, setLanguage] = useState('en_US');
@@ -480,6 +484,9 @@ export const TemplatesView: React.FC = () => {
         payload.client = parseInt(activeTenantId);
       }
 
+      if (templateSubType === 'CAROUSEL') {
+        payload.carousel_cards = carouselCards.slice(0, 10);
+      }
       const created = await api.createTemplate(payload);
       setViewMode('LIST');
       setName('');
@@ -784,6 +791,50 @@ export const TemplatesView: React.FC = () => {
                           <p className="font-bold text-gray-900 text-xs">Catalogue</p>
                           <p className="text-[11px] text-gray-500 mt-0.5">
                             Send messages that drive sales by connecting your product catalogue.
+                          </p>
+                        </div>
+                      </label>
+
+                      <label
+                        className={`flex items-start gap-3.5 p-3.5 rounded-2xl border cursor-pointer transition-all ${
+                          templateSubType === 'CAROUSEL'
+                            ? 'bg-blue-50/40 border-blue-500 ring-1 ring-blue-500/20'
+                            : 'bg-white border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="subType"
+                          checked={templateSubType === 'CAROUSEL'}
+                          onChange={() => setTemplateSubType('CAROUSEL')}
+                          className="mt-0.5 text-blue-600 focus:ring-blue-500"
+                        />
+                        <div>
+                          <p className="font-bold text-gray-900 text-xs">Carousel (Up to 10 Products)</p>
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            Showcase up to 10 swipeable product cards with Book Now & Call Back buttons.
+                          </p>
+                        </div>
+                      </label>
+
+                      <label
+                        className={`flex items-start gap-3.5 p-3.5 rounded-2xl border cursor-pointer transition-all ${
+                          templateSubType === 'LIMITED_TIME_OFFER'
+                            ? 'bg-blue-50/40 border-blue-500 ring-1 ring-blue-500/20'
+                            : 'bg-white border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="subType"
+                          checked={templateSubType === 'LIMITED_TIME_OFFER'}
+                          onChange={() => setTemplateSubType('LIMITED_TIME_OFFER')}
+                          className="mt-0.5 text-blue-600 focus:ring-blue-500"
+                        />
+                        <div>
+                          <p className="font-bold text-gray-900 text-xs">Limited-Time Offer (LTO)</p>
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            Promote flash sales with an expiration countdown and copy-code button.
                           </p>
                         </div>
                       </label>
@@ -1553,7 +1604,88 @@ export const TemplatesView: React.FC = () => {
                             : (bodyText || 'Your message text will appear here...')}
                         </p>
 
-                        {/* Footer Text */}
+                        {templateSubType === 'CAROUSEL' && (
+                        <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="font-bold text-gray-900 text-xs">Carousel Product Cards ({carouselCards.length}/10)</p>
+                              <p className="text-[10px] text-gray-500">Add 2 to 10 swipeable product cards (Image + Details + Book/Call buttons)</p>
+                            </div>
+                            {carouselCards.length < 10 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCarouselCards((prev) => [
+                                    ...prev,
+                                    { body: `Product ${prev.length + 1} — Price: Rs. 1,999`, btn1: 'Book Now', btn2: 'Request Call Back' },
+                                  ])
+                                }
+                                className="px-3 py-1.5 bg-[#075E54] text-white rounded-xl text-[11px] font-bold cursor-pointer"
+                              >
+                                + Add Card
+                              </button>
+                            )}
+                          </div>
+                          <div className="space-y-2.5">
+                            {carouselCards.map((card, idx) => (
+                              <div key={idx} className="p-3 bg-white rounded-xl border border-gray-200 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-bold text-[#075E54]">Card #{idx + 1}</span>
+                                  {carouselCards.length > 2 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setCarouselCards((prev) => prev.filter((_, i) => i !== idx))}
+                                      className="text-rose-500 text-[11px] font-bold cursor-pointer"
+                                    >
+                                      Remove
+                                    </button>
+                                  )}
+                                </div>
+                                <input
+                                  type="text"
+                                  maxLength={160}
+                                  value={card.body}
+                                  onChange={(e) => {
+                                    const next = [...carouselCards];
+                                    next[idx] = { ...next[idx], body: e.target.value };
+                                    setCarouselCards(next);
+                                  }}
+                                  placeholder="Product name, price & short details..."
+                                  className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-xs"
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                  <input
+                                    type="text"
+                                    maxLength={25}
+                                    value={card.btn1}
+                                    onChange={(e) => {
+                                      const next = [...carouselCards];
+                                      next[idx] = { ...next[idx], btn1: e.target.value };
+                                      setCarouselCards(next);
+                                    }}
+                                    placeholder="Button 1 (e.g. Book Now)"
+                                    className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-[11px]"
+                                  />
+                                  <input
+                                    type="text"
+                                    maxLength={25}
+                                    value={card.btn2}
+                                    onChange={(e) => {
+                                      const next = [...carouselCards];
+                                      next[idx] = { ...next[idx], btn2: e.target.value };
+                                      setCarouselCards(next);
+                                    }}
+                                    placeholder="Button 2 (e.g. Request Call Back)"
+                                    className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-[11px]"
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Footer Text */}
                         {category === 'AUTHENTICATION' ? (
                           <p className="text-[10px] text-gray-400">
                             This code expires in 10 minutes.
