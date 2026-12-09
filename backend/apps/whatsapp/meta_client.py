@@ -337,9 +337,15 @@ class MetaCloudAPIClient:
                 hdr_comp = {'type': 'HEADER', 'format': 'IMAGE'}
                 if sample_handle:
                     hdr_comp['example'] = {'header_handle': [sample_handle]}
+                card_body_text = str(card.get('body') or 'Product {{1}}')[:160]
+                card_body_comp = {'type': 'BODY', 'text': card_body_text}
+                import re as _card_re
+                card_vars = sorted(set(_card_re.findall(r'\{\{(\d+)\}\}', card_body_text)), key=lambda x: int(x))
+                if card_vars:
+                    card_body_comp['example'] = {'body_text': [[f'Sample {v}' for v in card_vars]]}
                 card_comps = [
                     hdr_comp,
-                    {'type': 'BODY', 'text': str(card.get('body') or 'Product Details')[:160]},
+                    card_body_comp,
                     {
                         'type': 'BUTTONS',
                         'buttons': [

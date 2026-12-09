@@ -182,10 +182,10 @@ export const TemplatesView: React.FC = () => {
   // Template Form State
   const [wizardStep, setWizardStep] = useState<1 | 2>(1);
   const [templateSubType, setTemplateSubType] = useState<'DEFAULT' | 'CATALOGUE' | 'CAROUSEL' | 'LIMITED_TIME_OFFER' | 'CALL_PERMISSION' | 'OTP'>('DEFAULT');
-  const [carouselCards, setCarouselCards] = useState<Array<{ body: string; btn1: string; btn2: string }>>([
-    { body: 'Product 1 — Price: Rs. 1,999', btn1: 'Book Now', btn2: 'Request Call Back' },
-    { body: 'Product 2 — Price: Rs. 2,499', btn1: 'Book Now', btn2: 'Request Call Back' },
-  ]);
+  const [carouselCardCount, setCarouselCardCount] = useState<number>(2);
+  const [carouselCardBody, setCarouselCardBody] = useState<string>('{{1}} — Price: Rs. {{2}}');
+  const [carouselBtn1, setCarouselBtn1] = useState<string>('Book Now');
+  const [carouselBtn2, setCarouselBtn2] = useState<string>('Request Call Back');
   const [name, setName] = useState('');
   const [category, setCategory] = useState<'MARKETING' | 'UTILITY' | 'AUTHENTICATION'>('MARKETING');
   const [language, setLanguage] = useState('en_US');
@@ -485,7 +485,11 @@ export const TemplatesView: React.FC = () => {
       }
 
       if (templateSubType === 'CAROUSEL') {
-        payload.carousel_cards = carouselCards.slice(0, 10);
+        payload.carousel_cards = Array.from({ length: Math.min(10, Math.max(2, carouselCardCount)) }, () => ({
+          body: carouselCardBody.trim() || '{{1}} — Price: Rs. {{2}}',
+          btn1: carouselBtn1.trim() || 'Book Now',
+          btn2: carouselBtn2.trim() || 'Request Call Back',
+        }));
       }
       const created = await api.createTemplate(payload);
       setViewMode('LIST');
@@ -1284,6 +1288,64 @@ export const TemplatesView: React.FC = () => {
                         </div>
                       </div>
 
+                      {templateSubType === 'CAROUSEL' && (
+                        <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="font-bold text-gray-900 text-xs">Carousel Template Setup (Wati / Meta Standard)</p>
+                              <p className="text-[10px] text-gray-500">
+                                Use <code className="font-mono">{'{{1}}'}</code> &amp; <code className="font-mono">{'{{2}}'}</code> here — each client uploads their own images, prices &amp; product codes when sending!
+                              </p>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-bold text-gray-700 mb-1">Number of Cards *</label>
+                              <select
+                                value={carouselCardCount}
+                                onChange={(e) => setCarouselCardCount(Number(e.target.value))}
+                                className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-white text-xs font-semibold"
+                              >
+                                {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                                  <option key={n} value={n}>{n} Product Cards</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-gray-700 mb-1">Button 1 *</label>
+                              <input
+                                type="text"
+                                maxLength={25}
+                                value={carouselBtn1}
+                                onChange={(e) => setCarouselBtn1(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-white text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-gray-700 mb-1">Button 2 *</label>
+                              <input
+                                type="text"
+                                maxLength={25}
+                                value={carouselBtn2}
+                                onChange={(e) => setCarouselBtn2(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-white text-xs"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">Card Body Template *</label>
+                            <input
+                              type="text"
+                              maxLength={160}
+                              value={carouselCardBody}
+                              onChange={(e) => setCarouselCardBody(e.target.value)}
+                              placeholder="{{1}} — Price: Rs. {{2}}"
+                              className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-white text-xs"
+                            />
+                          </div>
+                        </div>
+                      )}
+
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <label className="font-semibold text-gray-700">Footer • Optional</label>
@@ -1604,88 +1666,7 @@ export const TemplatesView: React.FC = () => {
                             : (bodyText || 'Your message text will appear here...')}
                         </p>
 
-                        {templateSubType === 'CAROUSEL' && (
-                        <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <p className="font-bold text-gray-900 text-xs">Carousel Product Cards ({carouselCards.length}/10)</p>
-                              <p className="text-[10px] text-gray-500">Add 2 to 10 swipeable product cards (Image + Details + Book/Call buttons)</p>
-                            </div>
-                            {carouselCards.length < 10 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCarouselCards((prev) => [
-                                    ...prev,
-                                    { body: `Product ${prev.length + 1} — Price: Rs. 1,999`, btn1: 'Book Now', btn2: 'Request Call Back' },
-                                  ])
-                                }
-                                className="px-3 py-1.5 bg-[#075E54] text-white rounded-xl text-[11px] font-bold cursor-pointer"
-                              >
-                                + Add Card
-                              </button>
-                            )}
-                          </div>
-                          <div className="space-y-2.5">
-                            {carouselCards.map((card, idx) => (
-                              <div key={idx} className="p-3 bg-white rounded-xl border border-gray-200 space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-bold text-[#075E54]">Card #{idx + 1}</span>
-                                  {carouselCards.length > 2 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setCarouselCards((prev) => prev.filter((_, i) => i !== idx))}
-                                      className="text-rose-500 text-[11px] font-bold cursor-pointer"
-                                    >
-                                      Remove
-                                    </button>
-                                  )}
-                                </div>
-                                <input
-                                  type="text"
-                                  maxLength={160}
-                                  value={card.body}
-                                  onChange={(e) => {
-                                    const next = [...carouselCards];
-                                    next[idx] = { ...next[idx], body: e.target.value };
-                                    setCarouselCards(next);
-                                  }}
-                                  placeholder="Product name, price & short details..."
-                                  className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-xs"
-                                />
-                                <div className="grid grid-cols-2 gap-2">
-                                  <input
-                                    type="text"
-                                    maxLength={25}
-                                    value={card.btn1}
-                                    onChange={(e) => {
-                                      const next = [...carouselCards];
-                                      next[idx] = { ...next[idx], btn1: e.target.value };
-                                      setCarouselCards(next);
-                                    }}
-                                    placeholder="Button 1 (e.g. Book Now)"
-                                    className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-[11px]"
-                                  />
-                                  <input
-                                    type="text"
-                                    maxLength={25}
-                                    value={card.btn2}
-                                    onChange={(e) => {
-                                      const next = [...carouselCards];
-                                      next[idx] = { ...next[idx], btn2: e.target.value };
-                                      setCarouselCards(next);
-                                    }}
-                                    placeholder="Button 2 (e.g. Request Call Back)"
-                                    className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-[11px]"
-                                  />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Footer Text */}
+                        {/* Footer Text */}
                         {category === 'AUTHENTICATION' ? (
                           <p className="text-[10px] text-gray-400">
                             This code expires in 10 minutes.
