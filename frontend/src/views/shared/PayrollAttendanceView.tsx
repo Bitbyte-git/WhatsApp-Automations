@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Upload, Plus, Pencil, Trash2, X, CheckCircle, AlertCircle } from 'lucide-react';
 import { getAccessToken } from '../../services/api';
 
-type DataType = 'payroll' | 'attendance';
+type DataType = 'payroll' | 'attendance' | 'leaves';
 
 export const PayrollAttendanceView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<DataType>('payroll');
@@ -24,7 +24,8 @@ export const PayrollAttendanceView: React.FC = () => {
   const fetchRecords = async (tab: DataType = activeTab) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/chatbot/hr-records/?data_type=${tab}`, {
+      const url = tab === 'leaves' ? '/api/chatbot/leave-requests/' : `/api/chatbot/hr-records/?data_type=${tab}`;
+      const res = await fetch(url, {
         headers: authHeaders(),
       });
       if (res.ok) {
@@ -35,6 +36,25 @@ export const PayrollAttendanceView: React.FC = () => {
       /* ignore */
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleLeaveAction = async (id: number, action: 'APPROVE' | 'REJECT') => {
+    try {
+      const res = await fetch(`/api/chatbot/leave-requests/${id}/action/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Action failed');
+      setMessage({
+        type: 'success',
+        text: `Leave ${action === 'APPROVE' ? 'Approved' : 'Rejected'}!${data.whatsapp_notified ? ' WhatsApp notification sent.' : ''}`,
+      });
+      await fetchRecords('leaves');
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message || 'Action failed' });
     }
   };
 
@@ -215,6 +235,17 @@ export const PayrollAttendanceView: React.FC = () => {
         >
           Attendance Records
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('leaves')}
+          className={`px-4 py-2 text-xs font-bold rounded-xl border transition-colors cursor-pointer ${
+            activeTab === 'leaves'
+              ? 'bg-[#075E54] text-white border-[#075E54]'
+              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          Leaves
+        </button>
       </div>
 
       {message && (
@@ -238,20 +269,31 @@ export const PayrollAttendanceView: React.FC = () => {
               <th className="px-4 py-3">Emp ID</th>
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Phone</th>
-              <th className="px-4 py-3">Month</th>
-              {activeTab === 'payroll' ? (
+              {activeTab === 'leaves' ? (
                 <>
-                  <th className="px-4 py-3">Department</th>
-                  <th className="px-4 py-3">Gross</th>
-                  <th className="px-4 py-3">Net Salary</th>
+                  <th className="px-4 py-3">Leave Type</th>
+                  <th className="px-4 py-3">Dates</th>
+                  <th className="px-4 py-3">Reason</th>
                   <th className="px-4 py-3">Status</th>
                 </>
               ) : (
                 <>
-                  <th className="px-4 py-3">Department</th>
-                  <th className="px-4 py-3">Present / Total</th>
-                  <th className="px-4 py-3">Absent / Leave</th>
-                  <th className="px-4 py-3">Attendance %</th>
+                  <th className="px-4 py-3">Month</th>
+                  {activeTab === 'payroll' ? (
+                    <>
+                      <th className="px-4 py-3">Department</th>
+                      <th className="px-4 py-3">Gross</th>
+                      <th className="px-4 py-3">Net Salary</th>
+                      <th className="px-4 py-3">Status</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="px-4 py-3">Department</th>
+                      <th className="px-4 py-3">Present / Total</th>
+                      <th className="px-4 py-3">Absent / Leave</th>
+                      <th className="px-4 py-3">Attendance %</th>
+                    </>
+                  )}
                 </>
               )}
               <th className="px-4 py-3 text-right">Actions</th>
@@ -276,50 +318,93 @@ export const PayrollAttendanceView: React.FC = () => {
                   <td className="px-4 py-3 font-mono font-bold text-slate-800">{r.employee_id}</td>
                   <td className="px-4 py-3 font-semibold text-slate-800">{r.employee_name}</td>
                   <td className="px-4 py-3 font-mono text-slate-600">{r.phone_number}</td>
-                  <td className="px-4 py-3 font-semibold text-slate-700">{r.month}</td>
-                  {activeTab === 'payroll' ? (
+                  {activeTab === 'leaves' ? (
                     <>
-                      <td className="px-4 py-3 text-slate-600">{r.department}</td>
-                      <td className="px-4 py-3 font-mono">₹{Number(r.gross_salary || 0).toLocaleString()}</td>
-                      <td className="px-4 py-3 font-mono font-bold text-[#075E54]">
-                        ₹{Number(r.net_salary || 0).toLocaleString()}
-                      </td>
+                      <td className="px-4 py-3 font-bold text-slate-700">{r.leave_type}</td>
+                      <td className="px-4 py-3 text-slate-600">{r.from_date} → {r.to_date}</td>
+                      <td className="px-4 py-3 text-slate-600 max-w-xs truncate">{r.reason}</td>
                       <td className="px-4 py-3">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                          {r.payment_status}
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            r.status === 'APPROVED'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : r.status === 'REJECTED'
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          {r.status}
                         </span>
+                      </td>
+                      <td className="px-4 py-3 text-right space-x-2">
+                        {r.status === 'PENDING' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleLeaveAction(r.id, 'APPROVE')}
+                              className="px-2.5 py-1 bg-[#075E54] text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleLeaveAction(r.id, 'REJECT')}
+                              className="px-2.5 py-1 bg-rose-500 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
                       </td>
                     </>
                   ) : (
                     <>
-                      <td className="px-4 py-3 text-slate-600">{r.department}</td>
-                      <td className="px-4 py-3 font-semibold">
-                        {r.present_days} / {r.total_working_days}
+                      <td className="px-4 py-3 font-semibold text-slate-700">{r.month}</td>
+                      {activeTab === 'payroll' ? (
+                        <>
+                          <td className="px-4 py-3 text-slate-600">{r.department}</td>
+                          <td className="px-4 py-3 font-mono">₹{Number(r.gross_salary || 0).toLocaleString()}</td>
+                          <td className="px-4 py-3 font-mono font-bold text-[#075E54]">
+                            ₹{Number(r.net_salary || 0).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                              {r.payment_status}
+                            </span>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-4 py-3 text-slate-600">{r.department}</td>
+                          <td className="px-4 py-3 font-semibold">
+                            {r.present_days} / {r.total_working_days}
+                          </td>
+                          <td className="px-4 py-3 text-slate-600">
+                            {r.absent_days}A / {r.leave_days}L
+                          </td>
+                          <td className="px-4 py-3 font-bold text-[#075E54]">{r.attendance_percentage}%</td>
+                        </>
+                      )}
+                      <td className="px-4 py-3 text-right space-x-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(r)}
+                          className="inline-flex items-center p-1.5 text-slate-600 hover:text-[#075E54] hover:bg-emerald-50 rounded-lg cursor-pointer"
+                          title="Edit"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRecord(r.id)}
+                          className="inline-flex items-center p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {r.absent_days}A / {r.leave_days}L
-                      </td>
-                      <td className="px-4 py-3 font-bold text-[#075E54]">{r.attendance_percentage}%</td>
                     </>
                   )}
-                  <td className="px-4 py-3 text-right space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(r)}
-                      className="inline-flex items-center p-1.5 text-slate-600 hover:text-[#075E54] hover:bg-emerald-50 rounded-lg cursor-pointer"
-                      title="Edit"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteRecord(r.id)}
-                      className="inline-flex items-center p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
-                      title="Delete"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </td>
                 </tr>
               ))
             )}

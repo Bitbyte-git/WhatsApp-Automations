@@ -6,6 +6,8 @@ from apps.chatbot.hr_views import (
     HRDataUploadView,
     HRRecordDetailView,
     HRRecordListCreateView,
+    LeaveRequestActionView,
+    LeaveRequestListView,
 )
 
 router = SimpleRouter()
@@ -17,5 +19,7 @@ urlpatterns = [
     path('hr-summary/', HRDataSummaryView.as_view(), name='chatbot-hr-summary'),
     path('hr-records/', HRRecordListCreateView.as_view(), name='chatbot-hr-records'),
     path('hr-records/<int:pk>/', HRRecordDetailView.as_view(), name='chatbot-hr-record-detail'),
+    path('leave-requests/', LeaveRequestListView.as_view(), name='chatbot-leave-requests'),
+    path('leave-requests/<int:pk>/action/', LeaveRequestActionView.as_view(), name='chatbot-leave-action'),
     path('', include(router.urls)),
 ]

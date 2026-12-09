@@ -124,6 +124,44 @@ class EmployeePayroll(TimeStampedModel):
         return f"{self.employee_id} - {self.employee_name} ({self.month})"
 
 
+class LeaveRequest(TimeStampedModel):
+    """Employee leave applications submitted via WhatsApp and reviewed in dashboard."""
+    LEAVE_TYPES = [
+        ('CASUAL', 'Casual Leave'),
+        ('SICK', 'Sick Leave'),
+        ('LOP', 'Loss of Pay (LOP)'),
+        ('MATERNITY', 'Maternity Leave (90 Days)'),
+        ('PATERNITY', 'Paternity Leave (10 Working Days)'),
+    ]
+    STATUS_CHOICES = [
+        ('PENDING', 'Pending'),
+        ('APPROVED', 'Approved'),
+        ('REJECTED', 'Rejected'),
+    ]
+
+    client = models.ForeignKey(
+        'clients.Client',
+        on_delete=models.CASCADE,
+        related_name='leave_requests',
+        db_index=True,
+    )
+    employee_id = models.CharField(max_length=32, db_index=True)
+    employee_name = models.CharField(max_length=120)
+    phone_number = models.CharField(max_length=15, db_index=True)
+    leave_type = models.CharField(max_length=20, choices=LEAVE_TYPES, default='CASUAL')
+    from_date = models.CharField(max_length=30)
+    to_date = models.CharField(max_length=30)
+    reason = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING', db_index=True)
+    admin_remark = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.employee_id} - {self.leave_type} ({self.status})"
+
+
 class EmployeeAttendance(TimeStampedModel):
     """Stores monthly attendance records uploaded via Excel per client."""
     client = models.ForeignKey(
@@ -151,3 +189,41 @@ class EmployeeAttendance(TimeStampedModel):
 
     def __str__(self):
         return f"{self.employee_id} - {self.employee_name} ({self.month})"
+
+
+class LeaveRequest(TimeStampedModel):
+    """Employee leave applications submitted via WhatsApp and reviewed in dashboard."""
+    LEAVE_TYPES = [
+        ('CASUAL', 'Casual Leave'),
+        ('SICK', 'Sick Leave'),
+        ('LOP', 'Loss of Pay (LOP)'),
+        ('MATERNITY', 'Maternity Leave (90 Days)'),
+        ('PATERNITY', 'Paternity Leave (10 Working Days)'),
+    ]
+    STATUS_CHOICES = [
+        ('PENDING', 'Pending'),
+        ('APPROVED', 'Approved'),
+        ('REJECTED', 'Rejected'),
+    ]
+
+    client = models.ForeignKey(
+        'clients.Client',
+        on_delete=models.CASCADE,
+        related_name='leave_requests',
+        db_index=True,
+    )
+    employee_id = models.CharField(max_length=32, db_index=True)
+    employee_name = models.CharField(max_length=120)
+    phone_number = models.CharField(max_length=15, db_index=True)
+    leave_type = models.CharField(max_length=20, choices=LEAVE_TYPES, default='CASUAL')
+    from_date = models.CharField(max_length=30)
+    to_date = models.CharField(max_length=30)
+    reason = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING', db_index=True)
+    admin_remark = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.employee_id} - {self.leave_type} ({self.status})"

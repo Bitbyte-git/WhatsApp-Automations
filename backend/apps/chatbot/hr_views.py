@@ -6,7 +6,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.chatbot.models import EmployeeAttendance, EmployeePayroll
+from apps.chatbot.models import EmployeeAttendance, EmployeePayroll, LeaveRequest
 from apps.clients.models import Client
 
 
@@ -352,3 +352,88 @@ class HRRecordDetailView(APIView):
         if not deleted:
             return Response({'error': 'Record not found.'}, status=status.HTTP_404_NOT_FOUND)
         return Response({'success': True})
+
+
+def _serialize_leave(lr):
+    return {
+        'id': lr.id,
+        'employee_id': lr.employee_id,
+        'employee_name': lr.employee_name,
+        'phone_number': lr.phone_number,
+        'leave_type': lr.leave_type,
+        'from_date': lr.from_date,
+        'to_date': lr.to_date,
+        'reason': lr.reason,
+        'status': lr.status,
+        'admin_remark': lr.admin_remark,
+        'created_at': lr.created_at.strftime('%d-%b-%Y %I:%M %p') if lr.created_at else '',
+    }
+
+
+class LeaveRequestListView(APIView):
+    """Lists all WhatsApp leave requests for the current client."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        try:
+            client = _resolve_client(request)
+            if not client:
+                return Response({'results': []})
+            qs = LeaveRequest.objects.filter(client=client).order_by('-created_at')
+            return Response({'results': [_serialize_leave(lr) for lr in qs]})
+        except Exception as exc:
+            return Response({'error': f'Server error: {exc}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class LeaveRequestActionView(APIView):
+    """Approves or Rejects a leave request and notifies the employee on WhatsApp."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        client = _resolve_client(request)
+        lr = LeaveRequest.objects.filter(id=pk, client=client).first()
+        if not lr:
+            return Response({'error': 'Leave request not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        action = (request.data.get('action') or '').strip().upper()
+        remark = str(request.data.get('admin_remark') or '').strip()
+        if action not in ('APPROVE', 'REJECT'):
+            return Response({'error': 'action must be APPROVE or REJECT.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        lr.status = 'APPROVED' if action == 'APPROVE' else 'REJECTED'
+        lr.admin_remark = remark
+        lr.save()
+
+        # Send WhatsApp notification to employee
+        notified = False
+        try:
+            from apps.whatsapp.models import WhatsAppAccount
+            from apps.whatsapp.meta_client import MetaCloudAPIClient
+            account = WhatsAppAccount.objects.filter(client=client, connection_status='CONNECTED').first() or WhatsAppAccount.objects.filter(client=client).first()
+            if account and account.access_token and account.phone_number_id:
+                mc = MetaCloudAPIClient(
+                    phone_number_id=account.phone_number_id,
+                    access_token=account.access_token,
+                    waba_id=account.waba_id,
+                )
+                to_num = lr.phone_number if len(lr.phone_number) > 10 else f"91{lr.phone_number}"
+                if lr.status == 'APPROVED':
+                    msg = (
+                        f"✅ *Leave Approved!*\n\n"
+                        f"Hi *{lr.employee_name}* ({lr.employee_id}),\n"
+                        f"Your *{lr.get_leave_type_display()}* from *{lr.from_date}* to *{lr.to_date}* has been *APPROVED*."
+                    )
+                else:
+                    msg = (
+                        f"❌ *Leave Rejected*\n\n"
+                        f"Hi *{lr.employee_name}* ({lr.employee_id}),\n"
+                        f"Your *{lr.get_leave_type_display()}* from *{lr.from_date}* to *{lr.to_date}* was *REJECTED*."
+                    )
+                if remark:
+                    msg += f"\nRemark: {remark}"
+                res = mc.send_text_message(to_num, msg)
+                notified = bool(res.get('success'))
+        except Exception:
+            pass
+
+        return Response({'success': True, 'leave': _serialize_leave(lr), 'whatsapp_notified': notified})

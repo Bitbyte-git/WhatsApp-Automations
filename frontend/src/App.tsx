@@ -31,6 +31,7 @@ import { CampaignsView } from './views/shared/CampaignsView';
 import { MessageHistoryView } from './views/shared/MessageHistoryView';
 import { ChatbotView } from './views/shared/ChatbotView';
 import { PayrollAttendanceView } from './views/shared/PayrollAttendanceView';
+import { LeavesView } from './views/shared/LeavesView';
 import { AnalyticsView } from './views/shared/AnalyticsView';
 import { WalletBillingView } from './views/shared/WalletBillingView';
 import { TransactionsView } from './views/shared/TransactionsView';
@@ -63,6 +64,7 @@ const ADMIN_TABS = new Set([
   'delivery-logs',
   'chatbot',
   'hr-payroll',
+  'leaves',
   'analytics',
   'billing',
   'transactions',
@@ -81,6 +83,7 @@ const CLIENT_TABS = new Set([
   'service',
   'chatbot',
   'hr-payroll',
+  'leaves',
   'team-inbox',
   'delivery-logs',
   'contacts',
@@ -127,6 +130,7 @@ const AdminDashboardApp: React.FC = () => {
       {currentTab === 'delivery-logs' && <MessageHistoryView />}
       {currentTab === 'chatbot' && <ChatbotView />}
       {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
+      {currentTab === 'leaves' && <LeavesView />}
       {currentTab === 'analytics' && <AnalyticsView />}
       {currentTab === 'billing' && <WalletBillingView />}
       {currentTab === 'transactions' && <TransactionsView />}
@@ -167,6 +171,7 @@ const ClientDashboardApp: React.FC = () => {
       {currentTab === 'service' && <CampaignsView initialCategory="SERVICE" onNavigate={setCurrentTab} />}
       {currentTab === 'chatbot' && <ChatbotView />}
       {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
+      {currentTab === 'leaves' && <LeavesView />}
       {currentTab === 'team-inbox' && <InboxView />}
       {currentTab === 'delivery-logs' && <MessageHistoryView />}
       {currentTab === 'contacts' && <ContactsView />}

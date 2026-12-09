@@ -55,6 +55,7 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
     { id: 'billing', label: 'Wallet & Plans', icon: Wallet, adminOnly: false },
     { id: 'transactions', label: 'Transactions', icon: Receipt, adminOnly: false },
     { id: 'hr-payroll', label: 'Payroll & Attendance', icon: Receipt, adminOnly: false },
+    { id: 'leaves', label: 'Leaves', icon: Receipt, adminOnly: false },
     { id: 'whatsapp-accounts', label: 'WhatsApp Gateways', icon: Smartphone, adminOnly: true },
     { id: 'webhooks', label: 'API & Webhooks', icon: Webhook, adminOnly: true },
     { id: 'analytics', label: 'Reports & Analytics', icon: BarChart3, adminOnly: false },

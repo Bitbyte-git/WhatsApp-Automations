@@ -1,7 +1,7 @@
 import random
 import re
 from django.core.cache import cache
-from apps.chatbot.models import EmployeeAttendance, EmployeePayroll
+from apps.chatbot.models import EmployeeAttendance, EmployeePayroll, LeaveRequest
 from apps.chatbot.pdf_generator import generate_attendance_pdf, generate_payroll_pdf
 
 
@@ -78,6 +78,7 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
                 'buttons': [
                     {'id': 'hr_payroll', 'title': '💰 Payroll'},
                     {'id': 'hr_attendance', 'title': '📅 Attendance'},
+                    {'id': 'hr_leave', 'title': '📝 Apply Leave'},
                 ],
             }
         otp = str(random.randint(1000, 9999))
@@ -127,12 +128,80 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
             )
         }
 
+    leave_key = f"hr_leave_{client.id}_{phone}"
+    leave_state = cache.get(leave_key)
+    if leave_state and not _is_greeting(cmd):
+        step = leave_state.get('step')
+        if step == 'from_date':
+            leave_state['from_date'] = raw_text
+            leave_state['step'] = 'to_date'
+            cache.set(leave_key, leave_state, timeout=300)
+            return {'text': "📅 Enter *To Date* (e.g. `13-Dec-2026`):"}
+        if step == 'to_date':
+            leave_state['to_date'] = raw_text
+            leave_state['step'] = 'reason'
+            cache.set(leave_key, leave_state, timeout=300)
+            return {'text': "✍️ Enter *Reason* for leave:"}
+        if step == 'reason':
+            LeaveRequest.objects.create(
+                client=client,
+                employee_id=emp_id,
+                employee_name=emp_name,
+                phone_number=phone,
+                leave_type=leave_state.get('leave_type', 'CASUAL'),
+                from_date=leave_state.get('from_date', ''),
+                to_date=leave_state.get('to_date', ''),
+                reason=raw_text,
+                status='PENDING',
+            )
+            cache.delete(leave_key)
+            return {
+                'text': (
+                    f"✅ *Leave Request Submitted!*\n\n"
+                    f"• Employee: *{emp_name}* ({emp_id})\n"
+                    f"• Type: *{leave_state.get('leave_label', 'Casual Leave')}*\n"
+                    f"• Dates: *{leave_state.get('from_date')}* to *{leave_state.get('to_date')}*\n"
+                    f"• Status: *PENDING* (Admin will review shortly)."
+                ),
+                'buttons': [
+                    {'id': 'hr_menu', 'title': '🏠 Main Menu'},
+                ],
+            }
+
+    if cmd in ('hr_leave', 'apply leave') or 'apply leave' in cmd:
+        return {
+            'text': f"📝 *Apply Leave — {emp_name} ({emp_id})*\n\nSelect Leave Type 👇",
+            'list_button': 'Select Leave Type',
+            'list_rows': [
+                {'id': 'leave_casual', 'title': 'Casual Leave', 'description': 'Personal / planned leave'},
+                {'id': 'leave_sick', 'title': 'Sick Leave', 'description': 'Medical / health leave'},
+                {'id': 'leave_lop', 'title': 'Loss of Pay (LOP)', 'description': 'Unpaid leave'},
+                {'id': 'leave_maternity', 'title': 'Maternity Leave', 'description': '90 days maternity leave'},
+                {'id': 'leave_paternity', 'title': 'Paternity Leave', 'description': '10 working days (excl. Sat/Sun)'},
+            ],
+        }
+
+    if cmd in ('leave_casual', 'casual leave', 'leave_sick', 'sick leave', 'leave_lop', 'lop', 'loss of pay (lop)', 'leave_maternity', 'maternity leave', 'leave_paternity', 'paternity leave'):
+        if 'sick' in cmd:
+            lt_code, lt_label = 'SICK', 'Sick Leave'
+        elif 'lop' in cmd or 'loss of pay' in cmd:
+            lt_code, lt_label = 'LOP', 'Loss of Pay (LOP)'
+        elif 'maternity' in cmd:
+            lt_code, lt_label = 'MATERNITY', 'Maternity Leave (90 Days)'
+        elif 'paternity' in cmd:
+            lt_code, lt_label = 'PATERNITY', 'Paternity Leave (10 Working Days, excl. Sat/Sun)'
+        else:
+            lt_code, lt_label = 'CASUAL', 'Casual Leave'
+        cache.set(leave_key, {'step': 'from_date', 'leave_type': lt_code, 'leave_label': lt_label}, timeout=300)
+        return {'text': f"📝 *{lt_label}* selected.\n\n📅 Enter *From Date* (e.g. `12-Dec-2026`):"}
+
     if cmd in ('hr_menu', 'menu', 'main menu') or 'main menu' in cmd:
         return {
             'text': f"🏠 *Main Menu — {emp_name} ({emp_id})*\n\nChoose a service 👇",
             'buttons': [
                 {'id': 'hr_payroll', 'title': '💰 Payroll'},
                 {'id': 'hr_attendance', 'title': '📅 Attendance'},
+                {'id': 'hr_leave', 'title': '📝 Apply Leave'},
             ],
         }
 

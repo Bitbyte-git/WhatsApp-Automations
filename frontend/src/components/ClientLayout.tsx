@@ -105,6 +105,7 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
     { id: 'service', label: 'Service', icon: Headphones, badge: '24h' },
     { id: 'chatbot', label: 'Chatbot', icon: Bot, badge: 'AI' },
     { id: 'hr-payroll', label: 'Payroll & Attendance', icon: Package, badge: 'Data' },
+    { id: 'leaves', label: 'Leaves', icon: Package, badge: 'HR' },
   ];
 
   const topNavItems = [
