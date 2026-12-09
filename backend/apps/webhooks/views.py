@@ -429,6 +429,13 @@ class MetaWhatsAppWebhookView(views.APIView):
                                         timeout=15,
                                     )
                                     bot_res = {'success': _doc_res.status_code in (200, 201)}
+                                elif hr_reply.get('list_rows'):
+                                    bot_res = meta_client.send_interactive_list(
+                                        from_phone,
+                                        hr_reply['text'],
+                                        hr_reply.get('list_button', 'Select Option'),
+                                        [{'title': 'Select Duration', 'rows': hr_reply['list_rows']}],
+                                    )
                                 elif hr_reply.get('buttons'):
                                     bot_res = meta_client.send_interactive_buttons(
                                         from_phone,
