@@ -197,14 +197,7 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
         return {'text': f"📝 *{lt_label}* selected.\n\n📅 Enter *From Date* (e.g. `12-Dec-2026`):"}
 
     if cmd in ('hr_menu', 'menu', 'main menu') or 'main menu' in cmd:
-        return {
-            'text': f"🏠 *Main Menu — {emp_name} ({emp_id})*\n\nChoose a service 👇",
-            'buttons': [
-                {'id': 'hr_payroll', 'title': '💰 Payroll'},
-                {'id': 'hr_attendance', 'title': '📅 Attendance'},
-                {'id': 'hr_leave', 'title': '📝 Apply Leave'},
-            ],
-        }
+        return None
 
     last_key = f"hr_last_{client.id}_{phone}"
     custom_key = f"hr_custom_{client.id}_{phone}"

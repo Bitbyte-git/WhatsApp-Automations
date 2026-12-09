@@ -379,7 +379,10 @@ class LeaveRequestListView(APIView):
             client = _resolve_client(request)
             if not client:
                 return Response({'results': []})
-            qs = LeaveRequest.objects.filter(client=client).order_by('-created_at')
+            if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') == 'SUPERADMIN':
+                qs = LeaveRequest.objects.all().order_by('-created_at')
+            else:
+                qs = LeaveRequest.objects.filter(client=client).order_by('-created_at')
             return Response({'results': [_serialize_leave(lr) for lr in qs]})
         except Exception as exc:
             return Response({'error': f'Server error: {exc}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -391,7 +394,10 @@ class LeaveRequestActionView(APIView):
 
     def post(self, request, pk):
         client = _resolve_client(request)
-        lr = LeaveRequest.objects.filter(id=pk, client=client).first()
+        if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') == 'SUPERADMIN':
+            lr = LeaveRequest.objects.filter(id=pk).first()
+        else:
+            lr = LeaveRequest.objects.filter(id=pk, client=client).first()
         if not lr:
             return Response({'error': 'Leave request not found.'}, status=status.HTTP_404_NOT_FOUND)
 
