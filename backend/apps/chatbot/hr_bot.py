@@ -106,6 +106,7 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
             'buttons': [
                 {'id': 'hr_payroll', 'title': '💰 Payroll'},
                 {'id': 'hr_attendance', 'title': '📅 Attendance'},
+                {'id': 'hr_leave', 'title': '📝 Apply Leave'},
             ],
         }
 
