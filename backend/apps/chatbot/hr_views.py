@@ -19,7 +19,7 @@ def _resolve_client(request):
         c = Client.objects.filter(id=tenant_id).first()
         if c:
             return c
-    if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') == 'SUPERADMIN':
+    if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN'):
         return Client.objects.filter(status='ACTIVE').order_by('id').first() or Client.objects.order_by('id').first()
     return None
 
@@ -379,7 +379,7 @@ class LeaveRequestListView(APIView):
             client = _resolve_client(request)
             if not client:
                 return Response({'results': []})
-            if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') == 'SUPERADMIN':
+            if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN'):
                 qs = LeaveRequest.objects.all().order_by('-created_at')
             else:
                 qs = LeaveRequest.objects.filter(client=client).order_by('-created_at')
@@ -394,7 +394,7 @@ class LeaveRequestActionView(APIView):
 
     def post(self, request, pk):
         client = _resolve_client(request)
-        if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') == 'SUPERADMIN':
+        if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN'):
             lr = LeaveRequest.objects.filter(id=pk).first()
         else:
             lr = LeaveRequest.objects.filter(id=pk, client=client).first()
@@ -415,7 +415,11 @@ class LeaveRequestActionView(APIView):
         try:
             from apps.whatsapp.models import WhatsAppAccount
             from apps.whatsapp.meta_client import MetaCloudAPIClient
-            account = WhatsAppAccount.objects.filter(client=client, connection_status='CONNECTED').first() or WhatsAppAccount.objects.filter(client=client).first()
+            account = (
+                WhatsAppAccount.objects.filter(client=lr.client, connection_status='CONNECTED').first()
+                or WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
+                or WhatsAppAccount.objects.first()
+            )
             if account and account.access_token and account.phone_number_id:
                 mc = MetaCloudAPIClient(
                     phone_number_id=account.phone_number_id,
