@@ -339,6 +339,9 @@ class MetaWhatsAppWebhookView(views.APIView):
                     # ── Dynamic Database-Driven Interactive Menu & Chatbot Flow ──
                     if content:
                         cleaned_content = content.strip().lower()
+                        import re as _greet_re
+                        if _greet_re.match(r'^(h+i+|h+e+l+o+|h+e+y+)$', cleaned_content):
+                            cleaned_content = 'hi'
                         if account.phone_number_id and str(account.phone_number_id).isdigit():
                             meta_client = MetaCloudAPIClient(
                                 phone_number_id=account.phone_number_id,
@@ -556,7 +559,10 @@ class MetaWhatsAppWebhookView(views.APIView):
                                 else:
                                     ai_service = ChatbotAIService(chatbot_config)
                                     ai_resp = ai_service.generate_response(content)
-                                    bot_sent_text = ai_resp.get('response') or chatbot_config.fallback_message
+                                    bot_sent_text = ai_resp.get('response') or (
+                                        "Sorry! We are unable to understand your query😔\n\n"
+                                        "Type *Hi / Hi BitByte* to see how I can assist you or visit our website www.bitbytetech.org for more details"
+                                    )
                                 if bot_sent_text:
                                     bot_res = meta_client.send_text_message(to_phone_number=from_phone, text_content=bot_sent_text)
 
