@@ -566,6 +566,13 @@ class MetaWhatsAppWebhookView(views.APIView):
                                 if bot_sent_text:
                                     bot_res = meta_client.send_text_message(to_phone_number=from_phone, text_content=bot_sent_text)
 
+                            if not bot_res and flow_enabled:
+                                bot_sent_text = (
+                                    "Sorry! We are unable to understand your query😔\n\n"
+                                    "Type *Hi / Hi BitByte* to see how I can assist you or visit our website www.bitbytetech.org for more details"
+                                )
+                                bot_res = meta_client.send_text_message(to_phone_number=from_phone, text_content=bot_sent_text)
+
                         if bot_res and bot_res.get('success') and bot_sent_text:
                             bot_msg = Message.objects.create(
                                 conversation=conv,
