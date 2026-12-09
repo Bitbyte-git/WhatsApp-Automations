@@ -364,12 +364,4 @@ def handle_hr_chatbot_message(client, sender_phone, message_text):
             ],
         }
 
-    return {
-        'text': (
-            "Sorry! We couldn't recognize your input. 😔\n\n"
-            "Please type *\"Hi\"* to access the main menu."
-        ),
-        'buttons': [
-            {'id': 'hr_menu', 'title': '🏠 Main Menu'},
-        ],
-    }
+    return None

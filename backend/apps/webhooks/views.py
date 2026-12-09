@@ -340,7 +340,7 @@ class MetaWhatsAppWebhookView(views.APIView):
                     if content:
                         cleaned_content = content.strip().lower()
                         import re as _greet_re
-                        if _greet_re.match(r'^(h+i+|h+e+l+o+|h+e+y+)$', cleaned_content):
+                        if _greet_re.match(r'^(h+i+|h+e+l+o+|h+e+y+)$', cleaned_content) or 'main menu' in cleaned_content:
                             cleaned_content = 'hi'
                         if account.phone_number_id and str(account.phone_number_id).isdigit():
                             meta_client = MetaCloudAPIClient(
