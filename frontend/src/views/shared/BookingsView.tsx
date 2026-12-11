@@ -31,7 +31,9 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
     fetchBookings();
   }, []);
 
-  const handleAction = async (id: number, status: 'CONFIRMED' | 'REJECTED') => {
+  const handleAction = async (id: number, status: 'CONFIRMED' | 'REJECTED', loadCode?: string) => {
+    const label = status === 'CONFIRMED' ? 'Confirm Order' : 'Reject Order';
+    if (!window.confirm(`${label}${loadCode ? ` for ${loadCode}` : ''}?`)) return;
     setUpdatingId(id);
     try {
       const res = await fetch(`/api/chatbot/product-inquiries/${id}/`, {
@@ -158,7 +160,7 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
                         <button
                           type="button"
                           disabled={updatingId === b.id}
-                          onClick={() => handleAction(b.id, 'CONFIRMED')}
+                          onClick={() => handleAction(b.id, 'CONFIRMED', b.product_code)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] cursor-pointer disabled:opacity-50"
                         >
                           <CheckCircle className="w-3 h-3" />
@@ -169,7 +171,7 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
                         <button
                           type="button"
                           disabled={updatingId === b.id}
-                          onClick={() => handleAction(b.id, 'REJECTED')}
+                          onClick={() => handleAction(b.id, 'REJECTED', b.product_code)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] cursor-pointer disabled:opacity-50"
                         >
                           <XCircle className="w-3 h-3" />
