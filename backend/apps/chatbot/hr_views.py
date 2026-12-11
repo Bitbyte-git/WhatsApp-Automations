@@ -512,9 +512,9 @@ class ProductInquiryDetailView(APIView):
             if acc and inq.phone_number:
                 mc = MetaCloudAPIClient(acc.phone_number_id, acc.access_token)
                 if new_status == 'CONFIRMED':
-                    msg = f"🎉 *Order Confirmed!*\n\nYour booking for *{inq.product_code}* has been confirmed by *{inq.client.name}*. Thank you!"
+                    msg = f"🎉 *ஆர்டர் உறுதி செய்யப்பட்டது!*\n\n*{inq.product_code}* லோடுக்கான உங்கள் முன்பதிவு *{inq.client.name}* மூலம் உறுதி செய்யப்பட்டது. நன்றி!"
                 else:
-                    msg = f"❌ *Order Update*\n\nSorry, your request for *{inq.product_code}* with *{inq.client.name}* was not confirmed at this time."
+                    msg = f"❌ *ஆர்டர் தகவல்*\n\nமன்னிக்கவும், *{inq.client.name}* மூலம் *{inq.product_code}* லோடுக்கான உங்கள் கோரிக்கை தற்போது உறுதி செய்யப்படவில்லை."
                 mc.send_text_message(inq.phone_number, msg)
         except Exception as e:
             print("BOOKING NOTIFY ERROR:", e)

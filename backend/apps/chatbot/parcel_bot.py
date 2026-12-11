@@ -16,11 +16,11 @@ def handle_parcel_chatbot_message(client, message_text, sender_phone='', sender_
     if is_greet:
         return {
             'text': (
-                f"🚚 *Welcome to {client.name}!*\n\n"
-                f"Tap below to view available loads & dispatch contact 👇"
+                f"🚚 *{client.name} — லாரி லோடு விவரங்கள்!*\n\n"
+                f"கிடைக்கும் லோடுகளைப் பார்க்க கீழே உள்ள பட்டனை அழுத்தவும் 👇"
             ),
             'buttons': [
-                {'id': 'parcel_view_loads', 'title': '📦 View Loads'},
+                {'id': 'parcel_view_loads', 'title': '📦 லோடு பார்க்க'},
             ],
         }
 
@@ -40,10 +40,10 @@ def handle_parcel_chatbot_message(client, message_text, sender_phone='', sender_
                 print("PARCEL BOOKING SAVE ERROR:", e)
         return {
             'text': (
-                f"✅ *Booking Request Received for {load_code}!*\n\n"
-                "Our dispatch team has received your contact details and will call you shortly."
+                f"✅ *{load_code} லோடுக்கான உங்கள் கோரிக்கை பெறப்பட்டது!*\n\n"
+                "எங்கள் குழுவினர் உங்கள் எண்ணைப் பெற்றுள்ளனர். விரைவில் உங்களைத் தொடர்பு கொள்வார்கள்."
             ),
-            'buttons': [{'id': 'parcel_view_loads', 'title': '📦 View Loads'}],
+            'buttons': [{'id': 'parcel_view_loads', 'title': '📦 லோடு பார்க்க'}],
         }
 
     if cmd in ('parcel_confirm_order', 'confirm order', '✅ confirm order'):
@@ -61,26 +61,26 @@ def handle_parcel_chatbot_message(client, message_text, sender_phone='', sender_
                 print("PARCEL BOOKING SAVE ERROR:", e)
         return {
             'text': (
-                "✅ *Order Request Received!*\n\n"
-                "Our dispatch team has received your contact details and will call you shortly."
+                "✅ *உங்கள் கோரிக்கை பெறப்பட்டது!*\n\n"
+                "எங்கள் குழுவினர் உங்கள் எண்ணைப் பெற்றுள்ளனர். விரைவில் உங்களைத் தொடர்பு கொள்வார்கள்."
             ),
-            'buttons': [{'id': 'parcel_view_loads', 'title': '📦 View Loads'}],
+            'buttons': [{'id': 'parcel_view_loads', 'title': '📦 லோடு பார்க்க'}],
         }
 
-    if cmd in ('parcel_view_loads', 'parcel_view', 'parcel_refresh', 'view loads', 'view available loads', 'view available loa', 'refresh loads') or 'available loa' in cmd or 'refresh loads' in cmd or 'view loads' in cmd:
+    if cmd in ('parcel_view_loads', 'parcel_view', 'parcel_refresh', 'view loads', 'view available loads', 'view available loa', 'refresh loads', '📦 லோடு பார்க்க', '🔄 புதுப்பிக்க') or 'available loa' in cmd or 'refresh loads' in cmd or 'view loads' in cmd:
         loads = list(ParcelLoad.objects.filter(client=client, status='AVAILABLE').order_by('-created_at')[:10])
         if not loads:
             return {
-                'text': "📦 No available lorry loads right now. Please check back shortly!",
-                'buttons': [{'id': 'parcel_view_loads', 'title': '🔄 Refresh Loads'}],
+                'text': "📦 தற்போது எந்த லோடும் இல்லை. சிறிது நேரம் கழித்து மீண்டும் பார்க்கவும்!",
+                'buttons': [{'id': 'parcel_view_loads', 'title': '🔄 புதுப்பிக்க'}],
             }
-        lines = [f"📦 *Available Lorry Loads — {client.name}*\n"]
+        lines = [f"📦 *கிடைக்கும் லாரி லோடுகள் — {client.name}*\n"]
         list_rows = []
         for idx, ld in enumerate(loads, 1):
-            mat = f"\n• Details: {ld.material_details}" if ld.material_details else ""
+            mat = f"\n• விவரம்: {ld.material_details}" if ld.material_details else ""
             entry = (
                 f"{idx}️⃣ *{ld.load_code}: {ld.from_city} → {ld.to_city}*{mat}\n"
-                f"• Call: *{ld.contact_phone}*\n"
+                f"• அழைக்க: *{ld.contact_phone}*\n"
             )
             if len("\n".join(lines)) + len(entry) <= 900:
                 lines.append(entry)
@@ -89,10 +89,10 @@ def handle_parcel_chatbot_message(client, message_text, sender_phone='', sender_
                 'title': f"{ld.load_code}"[:24],
                 'description': f"{ld.from_city} → {ld.to_city} | {ld.contact_phone}"[:72],
             })
-        lines.append("👇 *Tap 'Select Load' below to book a specific Load ID!*")
+        lines.append("👇 *லோடு புக் செய்ய கீழே 'லோடு தேர்வு' அழுத்தவும்!*")
         return {
             'text': "\n".join(lines)[:1000],
-            'list_button': 'Select Load',
+            'list_button': 'லோடு தேர்வு',
             'list_rows': list_rows,
         }
 
