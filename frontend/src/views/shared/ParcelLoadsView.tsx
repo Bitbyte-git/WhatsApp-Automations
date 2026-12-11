@@ -1,0 +1,271 @@
+import React, { useEffect, useState } from 'react';
+import { Plus, Pencil, Trash2, CheckCircle, AlertCircle, X } from 'lucide-react';
+import { getAccessToken } from '../../services/api';
+
+export const ParcelLoadsView: React.FC = () => {
+  const [loads, setLoads] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<any | null>(null);
+  const [form, setForm] = useState<Record<string, any>>({});
+  const [saving, setSaving] = useState(false);
+
+  const authHeaders = () => {
+    const token = getAccessToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+
+  const fetchLoads = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/chatbot/parcel-loads/', { headers: authHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        setLoads(data.results || []);
+      }
+    } catch {
+      /* ignore */
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLoads();
+  }, []);
+
+  const openAdd = () => {
+    setEditing(null);
+    setForm({ load_code: '', from_city: '', to_city: '', material_details: '', contact_phone: '' });
+    setModalOpen(true);
+  };
+
+  const openEdit = (ld: any) => {
+    setEditing(ld);
+    setForm({ ...ld });
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    try {
+      const url = editing ? `/api/chatbot/parcel-loads/${editing.id}/` : '/api/chatbot/parcel-loads/';
+      const method = editing ? 'PATCH' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save load');
+      setModalOpen(false);
+      setMessage({ type: 'success', text: editing ? 'Load updated!' : 'New parcel load added & live on WhatsApp!' });
+      await fetchLoads();
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message || 'Save failed' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmOrder = async (id: number) => {
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/chatbot/parcel-loads/${id}/`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ status: 'CONFIRMED' }),
+      });
+      if (res.ok) {
+        setMessage({ type: 'success', text: 'Order Confirmed! Removed from WhatsApp available loads.' });
+        await fetchLoads();
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!window.confirm('Delete this load?')) return;
+    try {
+      const res = await fetch(`/api/chatbot/parcel-loads/${id}/`, { method: 'DELETE', headers: authHeaders() });
+      if (res.ok) setLoads((prev) => prev.filter((l) => l.id !== id));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div>
+          <h1 className="text-xl font-black text-slate-900">Parcel Loads (Lorry Dispatch)</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Add available routes — lorry owners type <strong>"Hi"</strong> on WhatsApp to view loads &amp; call you. Click <strong>Confirm Order</strong> once booked!
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openAdd}
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl cursor-pointer transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Add Parcel Load</span>
+        </button>
+      </div>
+
+      {message && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+            message.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          {message.type === 'success' ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+          <span>{message.text}</span>
+        </div>
+      )}
+
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-x-auto">
+        <table className="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10px] font-bold">
+              <th className="px-4 py-3">Load ID</th>
+              <th className="px-4 py-3">From → To</th>
+              <th className="px-4 py-3">Material / Weight</th>
+              <th className="px-4 py-3">Dispatch Phone</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-400">Loading loads...</td>
+              </tr>
+            ) : loads.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                  No parcel loads yet. Click "Add Parcel Load" to publish a route.
+                </td>
+              </tr>
+            ) : (
+              loads.map((ld) => (
+                <tr key={ld.id} className="hover:bg-slate-50/70">
+                  <td className="px-4 py-3 font-mono font-bold text-slate-800">{ld.load_code}</td>
+                  <td className="px-4 py-3 font-bold text-slate-800">
+                    {ld.from_city} → {ld.to_city}
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{ld.material_details || 'General Parcel'}</td>
+                  <td className="px-4 py-3 font-mono text-slate-700">{ld.contact_phone}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        ld.status === 'CONFIRMED' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {ld.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right space-x-2">
+                    {ld.status === 'AVAILABLE' && (
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmOrder(ld.id)}
+                        className="px-2.5 py-1 bg-[#075E54] text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                      >
+                        Confirm Order
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openEdit(ld)}
+                      className="inline-flex items-center p-1.5 text-slate-600 hover:text-[#075E54] hover:bg-emerald-50 rounded-lg cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(ld.id)}
+                      className="inline-flex items-center p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-black text-slate-900">{editing ? 'Edit' : 'Add'} Parcel Load</h3>
+              <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSave} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">From City *</label>
+                <input
+                  required
+                  value={form.from_city || ''}
+                  onChange={(e) => setForm({ ...form, from_city: e.target.value })}
+                  placeholder="Salem"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">To City *</label>
+                <input
+                  required
+                  value={form.to_city || ''}
+                  onChange={(e) => setForm({ ...form, to_city: e.target.value })}
+                  placeholder="Chennai"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Material / Weight *</label>
+                <input
+                  required
+                  value={form.material_details || ''}
+                  onChange={(e) => setForm({ ...form, material_details: e.target.value })}
+                  placeholder="Textiles · 5 Tons"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Dispatch Contact Phone *</label>
+                <input
+                  required
+                  type="tel"
+                  value={form.contact_phone || ''}
+                  onChange={(e) => setForm({ ...form, contact_phone: e.target.value })}
+                  placeholder="+91 99437 43136"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 border border-slate-200 rounded-xl text-slate-600 font-semibold cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" disabled={saving} className="px-4 py-2 bg-[#075E54] text-white rounded-xl font-bold cursor-pointer disabled:opacity-50">
+                  {saving ? 'Saving...' : 'Save Load'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

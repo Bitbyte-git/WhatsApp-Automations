@@ -6,7 +6,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.chatbot.models import EmployeeAttendance, EmployeePayroll, LeaveRequest, ProductInquiry
+from apps.chatbot.models import EmployeeAttendance, EmployeePayroll, LeaveRequest, ParcelLoad, ProductInquiry
 from apps.clients.models import Client
 
 
@@ -475,3 +475,75 @@ class ProductInquiryListView(APIView):
                 for q in qs
             ]
         })
+
+
+def _serialize_load(pl):
+    return {
+        'id': pl.id,
+        'load_code': pl.load_code,
+        'from_city': pl.from_city,
+        'to_city': pl.to_city,
+        'material_details': pl.material_details,
+        'contact_phone': pl.contact_phone,
+        'status': pl.status,
+        'created_at': pl.created_at.strftime('%d-%b-%Y %I:%M %p') if pl.created_at else '',
+    }
+
+
+class ParcelLoadListCreateView(APIView):
+    """List or create Parcel Loads for the current client."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        client = _resolve_client(request)
+        if not client:
+            return Response({'results': []})
+        qs = ParcelLoad.objects.filter(client=client).order_by('-created_at')
+        return Response({'results': [_serialize_load(pl) for pl in qs]})
+
+    def post(self, request):
+        client = _resolve_client(request)
+        if not client:
+            return Response({'error': 'No client workspace linked.'}, status=status.HTTP_400_BAD_REQUEST)
+        d = request.data
+        from_city = str(d.get('from_city') or '').strip()
+        to_city = str(d.get('to_city') or '').strip()
+        contact_phone = str(d.get('contact_phone') or '').strip()
+        if not from_city or not to_city or not contact_phone:
+            return Response({'error': 'from_city, to_city, and contact_phone are required.'}, status=status.HTTP_400_BAD_REQUEST)
+        count = ParcelLoad.objects.filter(client=client).count() + 1
+        load_code = str(d.get('load_code') or f"LD-{count:03d}").strip()
+        pl = ParcelLoad.objects.create(
+            client=client,
+            load_code=load_code,
+            from_city=from_city,
+            to_city=to_city,
+            material_details=str(d.get('material_details') or '').strip(),
+            contact_phone=contact_phone,
+            status='AVAILABLE',
+        )
+        return Response(_serialize_load(pl), status=status.HTTP_201_CREATED)
+
+
+class ParcelLoadDetailView(APIView):
+    """Update (e.g. Confirm Order) or delete a Parcel Load."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, pk):
+        client = _resolve_client(request)
+        pl = ParcelLoad.objects.filter(id=pk, client=client).first()
+        if not pl:
+            return Response({'error': 'Load not found.'}, status=status.HTTP_404_NOT_FOUND)
+        d = request.data
+        for f in ('load_code', 'from_city', 'to_city', 'material_details', 'contact_phone', 'status'):
+            if f in d:
+                setattr(pl, f, str(d[f] or '').strip())
+        pl.save()
+        return Response(_serialize_load(pl))
+
+    def delete(self, request, pk):
+        client = _resolve_client(request)
+        deleted, _ = ParcelLoad.objects.filter(id=pk, client=client).delete()
+        if not deleted:
+            return Response({'error': 'Load not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'success': True})

@@ -188,6 +188,33 @@ class ProductInquiry(TimeStampedModel):
         return f"{self.phone_number} - {self.product_code} ({self.action})"
 
 
+class ParcelLoad(TimeStampedModel):
+    """Live parcel/lorry loads managed by client and queried via WhatsApp bot."""
+    STATUS_CHOICES = [
+        ('AVAILABLE', 'Available'),
+        ('CONFIRMED', 'Confirmed'),
+    ]
+
+    client = models.ForeignKey(
+        'clients.Client',
+        on_delete=models.CASCADE,
+        related_name='parcel_loads',
+        db_index=True,
+    )
+    load_code = models.CharField(max_length=32, db_index=True)
+    from_city = models.CharField(max_length=100)
+    to_city = models.CharField(max_length=100)
+    material_details = models.CharField(max_length=255, blank=True)
+    contact_phone = models.CharField(max_length=20)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='AVAILABLE', db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.load_code}: {self.from_city} -> {self.to_city} ({self.status})"
+
+
 class EmployeeAttendance(TimeStampedModel):
     """Stores monthly attendance records uploaded via Excel per client."""
     client = models.ForeignKey(
@@ -279,3 +306,30 @@ class ProductInquiry(TimeStampedModel):
 
     def __str__(self):
         return f"{self.phone_number} - {self.product_code} ({self.action})"
+
+
+class ParcelLoad(TimeStampedModel):
+    """Live parcel/lorry loads managed by client and queried via WhatsApp bot."""
+    STATUS_CHOICES = [
+        ('AVAILABLE', 'Available'),
+        ('CONFIRMED', 'Confirmed'),
+    ]
+
+    client = models.ForeignKey(
+        'clients.Client',
+        on_delete=models.CASCADE,
+        related_name='parcel_loads',
+        db_index=True,
+    )
+    load_code = models.CharField(max_length=32, db_index=True)
+    from_city = models.CharField(max_length=100)
+    to_city = models.CharField(max_length=100)
+    material_details = models.CharField(max_length=255, blank=True)
+    contact_phone = models.CharField(max_length=20)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='AVAILABLE', db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.load_code}: {self.from_city} -> {self.to_city} ({self.status})"
