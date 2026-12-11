@@ -6,6 +6,8 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{ id: number; status: 'CONFIRMED' | 'REJECTED'; loadCode?: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const authHeaders = () => {
     const token = getAccessToken();
@@ -32,9 +34,9 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
   }, []);
 
   const handleAction = async (id: number, status: 'CONFIRMED' | 'REJECTED', loadCode?: string) => {
-    const label = status === 'CONFIRMED' ? 'Confirm Order' : 'Reject Order';
-    if (!window.confirm(`${label}${loadCode ? ` for ${loadCode}` : ''}?`)) return;
+    setConfirmModal(null);
     setUpdatingId(id);
+    setNotice(null);
     try {
       const res = await fetch(`/api/chatbot/product-inquiries/${id}/`, {
         method: 'PATCH',
@@ -43,6 +45,11 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
       });
       if (res.ok) {
         setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
+        setNotice(
+          status === 'CONFIRMED'
+            ? `Order Confirmed for ${loadCode || 'booking'}! WhatsApp notification sent.`
+            : `Order Rejected for ${loadCode || 'booking'}.`
+        );
       }
     } catch {
       /* ignore */
@@ -102,6 +109,13 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
         </div>
       </div>
 
+      {notice && (
+        <div className="p-3.5 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
@@ -160,7 +174,7 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
                         <button
                           type="button"
                           disabled={updatingId === b.id}
-                          onClick={() => handleAction(b.id, 'CONFIRMED', b.product_code)}
+                          onClick={() => setConfirmModal({ id: b.id, status: 'CONFIRMED', loadCode: b.product_code })}
                           className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] cursor-pointer disabled:opacity-50"
                         >
                           <CheckCircle className="w-3 h-3" />
@@ -171,7 +185,7 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
                         <button
                           type="button"
                           disabled={updatingId === b.id}
-                          onClick={() => handleAction(b.id, 'REJECTED', b.product_code)}
+                          onClick={() => setConfirmModal({ id: b.id, status: 'REJECTED', loadCode: b.product_code })}
                           className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] cursor-pointer disabled:opacity-50"
                         >
                           <XCircle className="w-3 h-3" />
@@ -186,6 +200,39 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
           </tbody>
         </table>
       </div>
+
+      {confirmModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl space-y-4">
+            <h3 className="text-sm font-black text-slate-900">
+              {confirmModal.status === 'CONFIRMED' ? 'Confirm Order' : 'Reject Order'}
+            </h3>
+            <p className="text-xs text-slate-600">
+              {confirmModal.status === 'CONFIRMED'
+                ? `Confirm booking for ${confirmModal.loadCode || 'this load'} and send WhatsApp confirmation?`
+                : `Reject booking for ${confirmModal.loadCode || 'this load'}?`}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmModal(null)}
+                className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-600 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAction(confirmModal.id, confirmModal.status, confirmModal.loadCode)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold text-white cursor-pointer ${
+                  confirmModal.status === 'CONFIRMED' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
+                }`}
+              >
+                {confirmModal.status === 'CONFIRMED' ? 'Yes, Confirm' : 'Yes, Reject'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

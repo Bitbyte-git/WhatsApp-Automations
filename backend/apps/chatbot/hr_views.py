@@ -504,7 +504,11 @@ class ProductInquiryDetailView(APIView):
         try:
             from apps.whatsapp.models import WhatsAppAccount
             from apps.whatsapp.meta_client import MetaWhatsAppClient
-            acc = WhatsAppAccount.objects.filter(client=inq.client, is_active=True).first()
+            acc = (
+                WhatsAppAccount.objects.filter(client=inq.client, connection_status='CONNECTED').first()
+                or WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
+                or WhatsAppAccount.objects.first()
+            )
             if acc and inq.phone_number:
                 mc = MetaWhatsAppClient(acc.phone_number_id, acc.access_token)
                 if new_status == 'CONFIRMED':
