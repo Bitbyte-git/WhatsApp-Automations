@@ -69,6 +69,7 @@ const ADMIN_TABS = new Set([
   'leaves',
   'parcel-loads',
   'bookings',
+  'confirm-bookings',
   'analytics',
   'billing',
   'transactions',
@@ -90,6 +91,7 @@ const CLIENT_TABS = new Set([
   'leaves',
   'parcel-loads',
   'bookings',
+  'confirm-bookings',
   'team-inbox',
   'delivery-logs',
   'contacts',
@@ -139,6 +141,7 @@ const AdminDashboardApp: React.FC = () => {
       {currentTab === 'leaves' && <LeavesView />}
       {currentTab === 'parcel-loads' && <ParcelLoadsView />}
       {currentTab === 'bookings' && <BookingsView />}
+      {currentTab === 'confirm-bookings' && <BookingsView confirmedOnly />}
       {currentTab === 'analytics' && <AnalyticsView />}
       {currentTab === 'billing' && <WalletBillingView />}
       {currentTab === 'transactions' && <TransactionsView />}
@@ -182,6 +185,7 @@ const ClientDashboardApp: React.FC = () => {
       {currentTab === 'leaves' && <LeavesView />}
       {currentTab === 'parcel-loads' && <ParcelLoadsView />}
       {currentTab === 'bookings' && <BookingsView />}
+      {currentTab === 'confirm-bookings' && <BookingsView confirmedOnly />}
       {currentTab === 'team-inbox' && <InboxView />}
       {currentTab === 'delivery-logs' && <MessageHistoryView />}
       {currentTab === 'contacts' && <ContactsView />}

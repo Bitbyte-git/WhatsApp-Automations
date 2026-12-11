@@ -52,6 +52,7 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
     { id: 'contacts', label: 'Contacts', icon: Users, adminOnly: false },
     { id: 'parcel-loads', label: 'Order', icon: Receipt, adminOnly: false },
     { id: 'bookings', label: 'Bookings', icon: Receipt, adminOnly: false },
+    { id: 'confirm-bookings', label: 'Confirm Booking', icon: Receipt, adminOnly: false },
     { id: 'clients', label: 'Clients', icon: Building2, adminOnly: true },
     { id: 'meta-balance', label: 'Meta Balance', icon: Wallet, adminOnly: true },
     { id: 'billing', label: 'Wallet & Plans', icon: Wallet, adminOnly: false },

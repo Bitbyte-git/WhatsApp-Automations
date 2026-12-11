@@ -118,6 +118,7 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
     { id: 'contacts', label: 'Contacts', icon: Users },
     { id: 'parcel-loads', label: 'Order', icon: Package },
     { id: 'bookings', label: 'Bookings', icon: Receipt },
+    { id: 'confirm-bookings', label: 'Confirm Booking', icon: Receipt },
     { id: 'billing', label: 'Wallet & Plans', icon: Wallet },
     { id: 'transactions', label: 'Transactions', icon: Receipt },
     { id: 'analytics', label: 'Reports & Analytics', icon: BarChart3 },

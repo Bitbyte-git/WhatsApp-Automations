@@ -2,10 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Phone, RefreshCw, CheckCircle, XCircle } from 'lucide-react';
 import { getAccessToken } from '../../services/api';
 
-export const BookingsView: React.FC = () => {
+export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedOnly = false }) => {
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [showConfirmedOnly, setShowConfirmedOnly] = useState(false);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
 
   const authHeaders = () => {
@@ -50,19 +49,25 @@ export const BookingsView: React.FC = () => {
     }
   };
 
-  const visibleBookings = showConfirmedOnly
+  const visibleBookings = confirmedOnly
     ? bookings.filter((b) => String(b.status || '').toUpperCase() === 'CONFIRMED')
-    : bookings;
+    : bookings.filter((b) => String(b.status || '').toUpperCase() !== 'CONFIRMED');
+
+  const navigateTo = (tab: string) => {
+    const prefix = window.location.pathname.startsWith('/admin') ? '/admin' : '/client';
+    window.history.pushState({}, '', `${prefix}/${tab}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
           <h1 className="text-xl font-black text-slate-900">
-            {showConfirmedOnly ? 'Confirm Booking' : 'Bookings'}
+            {confirmedOnly ? 'Confirm Booking' : 'Bookings'}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            {showConfirmedOnly
+            {confirmedOnly
               ? 'Confirmed lorry owners list.'
               : 'Lorry owners who selected a Load ID on WhatsApp — call them & Confirm or Reject!'}
           </p>
@@ -70,23 +75,15 @@ export const BookingsView: React.FC = () => {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={() => setShowConfirmedOnly((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl cursor-pointer transition-colors border ${
-              showConfirmedOnly
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
+            onClick={() => navigateTo(confirmedOnly ? 'bookings' : 'confirm-bookings')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl cursor-pointer transition-colors border bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
           >
             <CheckCircle className="w-3.5 h-3.5" />
-            <span>{showConfirmedOnly ? 'All Bookings' : 'Confirm Booking'}</span>
+            <span>{confirmedOnly ? 'Bookings' : 'Confirm Booking'}</span>
           </button>
           <button
             type="button"
-            onClick={() => {
-              const prefix = window.location.pathname.startsWith('/admin') ? '/admin' : '/client';
-              window.history.pushState({}, '', `${prefix}/parcel-loads`);
-              window.dispatchEvent(new PopStateEvent('popstate'));
-            }}
+            onClick={() => navigateTo('parcel-loads')}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl cursor-pointer transition-colors"
           >
             <span>Lorry Loads</span>
@@ -123,7 +120,7 @@ export const BookingsView: React.FC = () => {
             ) : visibleBookings.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                  {showConfirmedOnly ? 'No confirmed bookings yet.' : 'No bookings yet.'}
+                  {confirmedOnly ? 'No confirmed bookings yet.' : 'No bookings yet.'}
                 </td>
               </tr>
             ) : (

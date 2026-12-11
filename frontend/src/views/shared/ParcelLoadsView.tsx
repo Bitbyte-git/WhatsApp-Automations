@@ -79,7 +79,7 @@ export const ParcelLoadsView: React.FC = () => {
       const url = editing ? `/api/chatbot/parcel-loads/${editing.id}/` : '/api/chatbot/parcel-loads/';
       const method = editing ? 'PATCH' : 'POST';
       const dtStr = form.date ? `${form.date} ${form.time_hr || '09'}:${form.time_min || '00'} ${form.time_ampm || 'AM'}` : '';
-      const matParts = [dtStr ? `[${dtStr}]` : '', form.material, form.weight].filter(Boolean).join(' · ');
+      const matParts = [dtStr, form.material, form.weight].filter(Boolean).join(' · ');
       const payload = { ...form, material_details: matParts || form.material_details };
       const res = await fetch(url, {
         method,
@@ -131,21 +131,29 @@ export const ParcelLoadsView: React.FC = () => {
         <div>
           <h1 className="text-xl font-black text-slate-900">Lorry Loads</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Add available routes — lorry owners type <strong>"Hi"</strong> on WhatsApp to view loads &amp; call you. Click <strong>Confirm Order</strong> once booked!
+            Add available routes — lorry owners type <strong>"Hi"</strong> on WhatsApp to view loads &amp; request bookings!
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={toggleBookings}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl cursor-pointer transition-colors border ${
-              showBookings
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl cursor-pointer transition-colors border bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
           >
             <Users className="w-3.5 h-3.5" />
-            <span>{showBookings ? 'Back to Loads' : 'Bookings'}</span>
+            <span>Bookings</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const prefix = window.location.pathname.startsWith('/admin') ? '/admin' : '/client';
+              window.history.pushState({}, '', `${prefix}/confirm-bookings`);
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl cursor-pointer transition-colors border bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+          >
+            <CheckCircle className="w-3.5 h-3.5" />
+            <span>Confirm Booking</span>
           </button>
           <button
             type="button"
@@ -215,9 +223,12 @@ export const ParcelLoadsView: React.FC = () => {
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10px] font-bold">
               <th className="px-4 py-3">Load ID</th>
+              <th className="px-4 py-3">Date</th>
+              <th className="px-4 py-3">Time</th>
               <th className="px-4 py-3">From → To</th>
-              <th className="px-4 py-3">Material / Weight</th>
-              <th className="px-4 py-3">Dispatch Phone</th>
+              <th className="px-4 py-3">Material</th>
+              <th className="px-4 py-3">Weight</th>
+              <th className="px-4 py-3">Contact</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
@@ -225,22 +236,44 @@ export const ParcelLoadsView: React.FC = () => {
           <tbody className="divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-400">Loading loads...</td>
+                <td colSpan={9} className="px-4 py-8 text-center text-slate-400">Loading loads...</td>
               </tr>
             ) : loads.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                  No parcel loads yet. Click "Add Parcel Load" to publish a route.
+                <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                  No lorry loads yet. Click "Add Lorry Load" to publish a route.
                 </td>
               </tr>
             ) : (
-              loads.map((ld) => (
+              loads.map((ld) => {
+                const raw = String(ld.material_details || '').replace(/^\[|\]/g, '').replace(/\]/g, '');
+                const parts = raw.split('·').map((s: string) => s.trim()).filter(Boolean);
+                let dDate = '-';
+                let dTime = '-';
+                let dMat = '-';
+                let dWeight = '-';
+                if (parts.length >= 3 && /^\d{4}-\d{2}-\d{2}/.test(parts[0])) {
+                  const dtTokens = parts[0].split(' ');
+                  dDate = dtTokens[0] || '-';
+                  dTime = dtTokens.slice(1).join(' ') || '-';
+                  dMat = parts[1] || '-';
+                  dWeight = parts.slice(2).join(' · ') || '-';
+                } else if (parts.length === 2) {
+                  dMat = parts[0];
+                  dWeight = parts[1];
+                } else if (parts.length === 1) {
+                  dMat = parts[0];
+                }
+                return (
                 <tr key={ld.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3 font-mono font-bold text-slate-800">{ld.load_code}</td>
-                  <td className="px-4 py-3 font-bold text-slate-800">
+                  <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dDate}</td>
+                  <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dTime}</td>
+                  <td className="px-4 py-3 font-bold text-slate-800 whitespace-nowrap">
                     {ld.from_city} → {ld.to_city}
                   </td>
-                  <td className="px-4 py-3 text-slate-600">{ld.material_details || 'General Parcel'}</td>
+                  <td className="px-4 py-3 text-slate-600">{dMat}</td>
+                  <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dWeight}</td>
                   <td className="px-4 py-3 font-mono text-slate-700">{ld.contact_phone}</td>
                   <td className="px-4 py-3">
                     <span
@@ -252,15 +285,6 @@ export const ParcelLoadsView: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right space-x-2">
-                    {ld.status === 'AVAILABLE' && (
-                      <button
-                        type="button"
-                        onClick={() => handleConfirmOrder(ld.id)}
-                        className="px-2.5 py-1 bg-[#075E54] text-white rounded-lg text-[11px] font-bold cursor-pointer"
-                      >
-                        Confirm Order
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => openEdit(ld)}
@@ -277,7 +301,8 @@ export const ParcelLoadsView: React.FC = () => {
                     </button>
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

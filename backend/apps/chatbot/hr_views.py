@@ -503,7 +503,7 @@ class ProductInquiryDetailView(APIView):
         # Send WhatsApp notification to the lorry owner
         try:
             from apps.whatsapp.models import WhatsAppAccount
-            from apps.whatsapp.services import MetaWhatsAppClient
+            from apps.whatsapp.meta_client import MetaWhatsAppClient
             acc = WhatsAppAccount.objects.filter(client=inq.client, is_active=True).first()
             if acc and inq.phone_number:
                 mc = MetaWhatsAppClient(acc.phone_number_id, acc.access_token)
