@@ -503,14 +503,14 @@ class ProductInquiryDetailView(APIView):
         # Send WhatsApp notification to the lorry owner
         try:
             from apps.whatsapp.models import WhatsAppAccount
-            from apps.whatsapp.meta_client import MetaWhatsAppClient
+            from apps.whatsapp.meta_client import MetaCloudAPIClient
             acc = (
                 WhatsAppAccount.objects.filter(client=inq.client, connection_status='CONNECTED').first()
                 or WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
                 or WhatsAppAccount.objects.first()
             )
             if acc and inq.phone_number:
-                mc = MetaWhatsAppClient(acc.phone_number_id, acc.access_token)
+                mc = MetaCloudAPIClient(acc.phone_number_id, acc.access_token)
                 if new_status == 'CONFIRMED':
                     msg = f"🎉 *Order Confirmed!*\n\nYour booking for *{inq.product_code}* has been confirmed by *{inq.client.name}*. Thank you!"
                 else:
