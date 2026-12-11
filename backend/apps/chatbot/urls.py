@@ -10,6 +10,7 @@ from apps.chatbot.hr_views import (
     LeaveRequestListView,
     ParcelLoadDetailView,
     ParcelLoadListCreateView,
+    ProductInquiryDetailView,
     ProductInquiryListView,
 )
 
@@ -25,6 +26,7 @@ urlpatterns = [
     path('leave-requests/', LeaveRequestListView.as_view(), name='chatbot-leave-requests'),
     path('leave-requests/<int:pk>/action/', LeaveRequestActionView.as_view(), name='chatbot-leave-action'),
     path('product-inquiries/', ProductInquiryListView.as_view(), name='chatbot-product-inquiries'),
+    path('product-inquiries/<int:pk>/', ProductInquiryDetailView.as_view(), name='chatbot-product-inquiry-detail'),
     path('parcel-loads/', ParcelLoadListCreateView.as_view(), name='chatbot-parcel-loads'),
     path('parcel-loads/<int:pk>/', ParcelLoadDetailView.as_view(), name='chatbot-parcel-load-detail'),
     path('', include(router.urls)),

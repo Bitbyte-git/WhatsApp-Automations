@@ -477,6 +477,47 @@ class ProductInquiryListView(APIView):
         })
 
 
+class ProductInquiryDetailView(APIView):
+    """Confirm or Reject a booking/inquiry and notify the lorry owner on WhatsApp."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, pk):
+        client = _resolve_client(request)
+        qs = ProductInquiry.objects.filter(id=pk)
+        if not (getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN')):
+            qs = qs.filter(client=client)
+        inq = qs.first()
+        if not inq:
+            return Response({'error': 'Booking not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        new_status = str(request.data.get('status', '')).upper()
+        if new_status not in ('CONFIRMED', 'REJECTED'):
+            return Response({'error': 'Invalid status'}, status=status.HTTP_400_BAD_REQUEST)
+
+        inq.status = new_status
+        inq.save(update_fields=['status'])
+
+        if new_status == 'CONFIRMED' and inq.product_code:
+            ParcelLoad.objects.filter(client=inq.client, load_code=inq.product_code).update(status='CONFIRMED')
+
+        # Send WhatsApp notification to the lorry owner
+        try:
+            from apps.whatsapp.models import WhatsAppAccount
+            from apps.whatsapp.services import MetaWhatsAppClient
+            acc = WhatsAppAccount.objects.filter(client=inq.client, is_active=True).first()
+            if acc and inq.phone_number:
+                mc = MetaWhatsAppClient(acc.phone_number_id, acc.access_token)
+                if new_status == 'CONFIRMED':
+                    msg = f"🎉 *Order Confirmed!*\n\nYour booking for *{inq.product_code}* has been confirmed by *{inq.client.name}*. Thank you!"
+                else:
+                    msg = f"❌ *Order Update*\n\nSorry, your request for *{inq.product_code}* with *{inq.client.name}* was not confirmed at this time."
+                mc.send_text_message(inq.phone_number, msg)
+        except Exception as e:
+            print("BOOKING NOTIFY ERROR:", e)
+
+        return Response({'id': inq.id, 'status': inq.status})
+
+
 def _serialize_load(pl):
     return {
         'id': pl.id,
