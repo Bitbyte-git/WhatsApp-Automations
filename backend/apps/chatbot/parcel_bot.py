@@ -16,15 +16,15 @@ def handle_parcel_chatbot_message(client, message_text):
     if is_greet:
         return {
             'text': (
-                f"🚚 *Welcome to {client.name} — Live Parcel Loads!*\n\n"
+                f"🚚 *Welcome to {client.name}!*\n\n"
                 f"Tap below to view available loads & dispatch contact 👇"
             ),
             'buttons': [
-                {'id': 'parcel_view_loads', 'title': '🚚 View Available Loads'},
+                {'id': 'parcel_view_loads', 'title': '📦 View Loads'},
             ],
         }
 
-    if cmd in ('parcel_view_loads', 'view available loads', 'refresh loads') or 'available loads' in cmd or 'refresh loads' in cmd:
+    if cmd in ('parcel_view_loads', 'parcel_view', 'parcel_refresh', 'view loads', 'view available loads', 'view available loa', 'refresh loads') or 'available loa' in cmd or 'refresh loads' in cmd or 'view loads' in cmd:
         loads = list(ParcelLoad.objects.filter(client=client, status='AVAILABLE').order_by('-created_at')[:10])
         if not loads:
             return {

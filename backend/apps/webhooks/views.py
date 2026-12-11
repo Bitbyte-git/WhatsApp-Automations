@@ -412,48 +412,10 @@ class MetaWhatsAppWebhookView(views.APIView):
                                 except Exception as _p_err:
                                     print("PARCEL BOT ERROR:", _p_err)
 
-                            if hr_reply:
-                                pass
-                            else:
-                                from apps.chatbot.models import ParcelLoad
-                                if ParcelLoad.objects.filter(client=client).exists():
-                                    _pl_cmd = (interactive_id or cleaned_content or '').strip().lower()
-                                    if _pl_cmd == 'hi':
-                                        _pl_txt = (
-                                            f"🚚 *Welcome to {client.name} — Live Parcel Loads!*\n\n"
-                                            "Tap below to view available loads & dispatch contact 👇"
-                                        )
-                                        bot_res = meta_client.send_interactive_buttons(
-                                            from_phone,
-                                            _pl_txt,
-                                            [{'id': 'parcel_view', 'title': '🚚 View Available Loads'}],
-                                        )
-                                        bot_sent_text = _pl_txt
-                                    elif _pl_cmd in ('parcel_view', 'parcel_refresh') or 'available loads' in _pl_cmd or 'refresh loads' in _pl_cmd:
-                                        avail = list(ParcelLoad.objects.filter(client=client, status='AVAILABLE').order_by('-created_at')[:10])
-                                        if not avail:
-                                            _pl_txt = "📦 Currently all parcel loads are booked! Please check back shortly."
-                                        else:
-                                            lines = [f"📦 *Available Parcel Loads ({len(avail)}):*\n"]
-                                            for idx, pl in enumerate(avail, 1):
-                                                lines.append(
-                                                    f"{idx}️⃣ *{pl.load_code}: {pl.from_city} → {pl.to_city}*\n"
-                                                    f"• Material: {pl.material_details or 'General Parcel'}\n"
-                                                    f"• Call Dispatch: *{pl.contact_phone}*\n"
-                                                )
-                                            lines.append("📞 *Call the number above to book a load!*")
-                                            _pl_txt = "\n".join(lines)
-                                        bot_res = meta_client.send_interactive_buttons(
-                                            from_phone,
-                                            _pl_txt,
-                                            [{'id': 'parcel_refresh', 'title': '🔄 Refresh Loads'}],
-                                        )
-                                        bot_sent_text = _pl_txt
-
                             if not hr_reply:
                                 try:
                                     from apps.chatbot.parcel_bot import handle_parcel_chatbot_message
-                                    hr_reply = handle_parcel_chatbot_message(client, content)
+                                    hr_reply = handle_parcel_chatbot_message(client, interactive_id or cleaned_content)
                                 except Exception as _p_err:
                                     print("PARCEL BOT ERROR:", _p_err)
 

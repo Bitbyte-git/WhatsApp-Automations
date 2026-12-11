@@ -67,7 +67,6 @@ const ADMIN_TABS = new Set([
   'hr-payroll',
   'leaves',
   'parcel-loads',
-  'parcel-loads',
   'analytics',
   'billing',
   'transactions',
@@ -87,7 +86,6 @@ const CLIENT_TABS = new Set([
   'chatbot',
   'hr-payroll',
   'leaves',
-  'parcel-loads',
   'parcel-loads',
   'team-inbox',
   'delivery-logs',
@@ -137,7 +135,6 @@ const AdminDashboardApp: React.FC = () => {
       {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
       {currentTab === 'leaves' && <LeavesView />}
       {currentTab === 'parcel-loads' && <ParcelLoadsView />}
-      {currentTab === 'parcel-loads' && <ParcelLoadsView />}
       {currentTab === 'analytics' && <AnalyticsView />}
       {currentTab === 'billing' && <WalletBillingView />}
       {currentTab === 'transactions' && <TransactionsView />}
@@ -179,7 +176,6 @@ const ClientDashboardApp: React.FC = () => {
       {currentTab === 'chatbot' && <ChatbotView />}
       {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
       {currentTab === 'leaves' && <LeavesView />}
-      {currentTab === 'parcel-loads' && <ParcelLoadsView />}
       {currentTab === 'parcel-loads' && <ParcelLoadsView />}
       {currentTab === 'team-inbox' && <InboxView />}
       {currentTab === 'delivery-logs' && <MessageHistoryView />}

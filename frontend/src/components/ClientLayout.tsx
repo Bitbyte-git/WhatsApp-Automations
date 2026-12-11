@@ -104,10 +104,6 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
     { id: 'authentication', label: 'Authentication', icon: Key, badge: 'OTP' },
     { id: 'service', label: 'Service', icon: Headphones, badge: '24h' },
     { id: 'chatbot', label: 'Chatbot', icon: Bot, badge: 'AI' },
-    { id: 'hr-payroll', label: 'Payroll & Attendance', icon: Package, badge: 'Data' },
-    { id: 'leaves', label: 'Leaves', icon: Package, badge: 'HR' },
-    { id: 'parcel-loads', label: 'Parcel Loads', icon: Package, badge: 'Live' },
-    { id: 'parcel-loads', label: 'Parcel Loads', icon: Package, badge: 'Live' },
   ];
 
   const topNavItems = [
@@ -120,6 +116,7 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
     { id: 'delivery-logs', label: 'Delivery Logs', icon: History },
     { id: 'team-inbox', label: 'Team Inbox', icon: MessageSquare },
     { id: 'contacts', label: 'Contacts', icon: Users },
+    { id: 'parcel-loads', label: 'Order', icon: Package },
     { id: 'billing', label: 'Wallet & Plans', icon: Wallet },
     { id: 'transactions', label: 'Transactions', icon: Receipt },
     { id: 'analytics', label: 'Reports & Analytics', icon: BarChart3 },
