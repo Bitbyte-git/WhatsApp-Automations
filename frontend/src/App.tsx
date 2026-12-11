@@ -33,6 +33,7 @@ import { ChatbotView } from './views/shared/ChatbotView';
 import { PayrollAttendanceView } from './views/shared/PayrollAttendanceView';
 import { LeavesView } from './views/shared/LeavesView';
 import { ParcelLoadsView } from './views/shared/ParcelLoadsView';
+import { BookingsView } from './views/shared/BookingsView';
 import { AnalyticsView } from './views/shared/AnalyticsView';
 import { WalletBillingView } from './views/shared/WalletBillingView';
 import { TransactionsView } from './views/shared/TransactionsView';
@@ -67,6 +68,7 @@ const ADMIN_TABS = new Set([
   'hr-payroll',
   'leaves',
   'parcel-loads',
+  'bookings',
   'analytics',
   'billing',
   'transactions',
@@ -87,6 +89,7 @@ const CLIENT_TABS = new Set([
   'hr-payroll',
   'leaves',
   'parcel-loads',
+  'bookings',
   'team-inbox',
   'delivery-logs',
   'contacts',
@@ -135,6 +138,7 @@ const AdminDashboardApp: React.FC = () => {
       {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
       {currentTab === 'leaves' && <LeavesView />}
       {currentTab === 'parcel-loads' && <ParcelLoadsView />}
+      {currentTab === 'bookings' && <BookingsView />}
       {currentTab === 'analytics' && <AnalyticsView />}
       {currentTab === 'billing' && <WalletBillingView />}
       {currentTab === 'transactions' && <TransactionsView />}
@@ -177,6 +181,7 @@ const ClientDashboardApp: React.FC = () => {
       {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
       {currentTab === 'leaves' && <LeavesView />}
       {currentTab === 'parcel-loads' && <ParcelLoadsView />}
+      {currentTab === 'bookings' && <BookingsView />}
       {currentTab === 'team-inbox' && <InboxView />}
       {currentTab === 'delivery-logs' && <MessageHistoryView />}
       {currentTab === 'contacts' && <ContactsView />}

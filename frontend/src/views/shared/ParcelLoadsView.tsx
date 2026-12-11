@@ -54,20 +54,20 @@ export const ParcelLoadsView: React.FC = () => {
   };
 
   const toggleBookings = () => {
-    const next = !showBookings;
-    setShowBookings(next);
-    if (next) fetchBookings();
+    const prefix = window.location.pathname.startsWith('/admin') ? '/admin' : '/client';
+    window.history.pushState({}, '', `${prefix}/bookings`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ load_code: '', from_city: '', to_city: '', material_details: '', contact_phone: '' });
+    setForm({ load_code: '', date: '', time_hr: '09', time_min: '00', time_ampm: 'AM', from_city: '', to_city: '', material: '', weight: '', contact_phone: '' });
     setModalOpen(true);
   };
 
   const openEdit = (ld: any) => {
     setEditing(ld);
-    setForm({ ...ld });
+    setForm({ ...ld, date: '', time_hr: '09', time_min: '00', time_ampm: 'AM', material: ld.material_details || '', weight: '' });
     setModalOpen(true);
   };
 
@@ -78,15 +78,18 @@ export const ParcelLoadsView: React.FC = () => {
     try {
       const url = editing ? `/api/chatbot/parcel-loads/${editing.id}/` : '/api/chatbot/parcel-loads/';
       const method = editing ? 'PATCH' : 'POST';
+      const dtStr = form.date ? `${form.date} ${form.time_hr || '09'}:${form.time_min || '00'} ${form.time_ampm || 'AM'}` : '';
+      const matParts = [dtStr ? `[${dtStr}]` : '', form.material, form.weight].filter(Boolean).join(' · ');
+      const payload = { ...form, material_details: matParts || form.material_details };
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save load');
       setModalOpen(false);
-      setMessage({ type: 'success', text: editing ? 'Load updated!' : 'New parcel load added & live on WhatsApp!' });
+      setMessage({ type: 'success', text: editing ? 'Lorry load updated!' : 'New lorry load added & live on WhatsApp!' });
       await fetchLoads();
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Save failed' });
@@ -126,7 +129,7 @@ export const ParcelLoadsView: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
-          <h1 className="text-xl font-black text-slate-900">Parcel Loads (Lorry Dispatch)</h1>
+          <h1 className="text-xl font-black text-slate-900">Lorry Loads</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Add available routes — lorry owners type <strong>"Hi"</strong> on WhatsApp to view loads &amp; call you. Click <strong>Confirm Order</strong> once booked!
           </p>
@@ -150,7 +153,7 @@ export const ParcelLoadsView: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl cursor-pointer transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Parcel Load</span>
+            <span>Add Lorry Load</span>
           </button>
         </div>
       </div>
@@ -175,7 +178,7 @@ export const ParcelLoadsView: React.FC = () => {
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10px] font-bold">
                 <th className="px-4 py-3">Name</th>
                 <th className="px-4 py-3">Phone Number</th>
-                <th className="px-4 py-3">Details</th>
+                <th className="px-4 py-3">Load ID</th>
                 <th className="px-4 py-3">Time</th>
               </tr>
             </thead>
@@ -193,13 +196,13 @@ export const ParcelLoadsView: React.FC = () => {
                   <tr key={b.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 font-bold text-slate-900">{b.customer_name || 'Lorry Owner'}</td>
                     <td className="px-4 py-3">
-                      <a href={`tel:${b.customer_phone}`} className="inline-flex items-center gap-1.5 text-[#075E54] font-bold hover:underline">
+                      <a href={`tel:${b.phone_number || b.customer_phone}`} className="inline-flex items-center gap-1.5 text-[#075E54] font-bold hover:underline">
                         <Phone className="w-3.5 h-3.5" />
-                        {b.customer_phone}
+                        {b.phone_number || b.customer_phone}
                       </a>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{b.product_details || b.product_code}</td>
-                    <td className="px-4 py-3 text-slate-500">{b.created_at ? new Date(b.created_at).toLocaleString() : '-'}</td>
+                    <td className="px-4 py-3 text-slate-600">{b.product_code || 'PARCEL-ORDER'}</td>
+                    <td className="px-4 py-3 text-slate-500">{b.created_at || '-'}</td>
                   </tr>
                 ))
               )}
@@ -285,12 +288,55 @@ export const ParcelLoadsView: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black text-slate-900">{editing ? 'Edit' : 'Add'} Parcel Load</h3>
+              <h3 className="text-sm font-black text-slate-900">{editing ? 'Edit' : 'Add'} Lorry Load</h3>
               <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleSave} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Date *</label>
+                  <input
+                    required={!editing}
+                    type="date"
+                    value={form.date || ''}
+                    onChange={(e) => setForm({ ...form, date: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Time (12h) *</label>
+                  <div className="flex gap-1">
+                    <select
+                      value={form.time_hr || '09'}
+                      onChange={(e) => setForm({ ...form, time_hr: e.target.value })}
+                      className="w-full px-2 py-2 border border-slate-200 rounded-xl bg-white"
+                    >
+                      {['01','02','03','04','05','06','07','08','09','10','11','12'].map((h) => (
+                        <option key={h} value={h}>{h}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={form.time_min || '00'}
+                      onChange={(e) => setForm({ ...form, time_min: e.target.value })}
+                      className="w-full px-2 py-2 border border-slate-200 rounded-xl bg-white"
+                    >
+                      {['00','15','30','45'].map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={form.time_ampm || 'AM'}
+                      onChange={(e) => setForm({ ...form, time_ampm: e.target.value })}
+                      className="w-full px-2 py-2 border border-slate-200 rounded-xl bg-white font-bold"
+                    >
+                      <option value="AM">AM</option>
+                      <option value="PM">PM</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">From City *</label>
                 <input
@@ -311,18 +357,30 @@ export const ParcelLoadsView: React.FC = () => {
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl"
                 />
               </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Material / Weight *</label>
-                <input
-                  required
-                  value={form.material_details || ''}
-                  onChange={(e) => setForm({ ...form, material_details: e.target.value })}
-                  placeholder="Textiles · 5 Tons"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Material *</label>
+                  <input
+                    required
+                    value={form.material || ''}
+                    onChange={(e) => setForm({ ...form, material: e.target.value })}
+                    placeholder="Textiles"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Weight *</label>
+                  <input
+                    required={!editing}
+                    value={form.weight || ''}
+                    onChange={(e) => setForm({ ...form, weight: e.target.value })}
+                    placeholder="5 Tons"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                  />
+                </div>
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Dispatch Contact Phone *</label>
+                <label className="block font-bold text-slate-700 mb-1">Contact Number *</label>
                 <input
                   required
                   type="tel"
