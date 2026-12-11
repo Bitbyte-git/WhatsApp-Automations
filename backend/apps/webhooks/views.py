@@ -415,7 +415,7 @@ class MetaWhatsAppWebhookView(views.APIView):
                             if not hr_reply:
                                 try:
                                     from apps.chatbot.parcel_bot import handle_parcel_chatbot_message
-                                    hr_reply = handle_parcel_chatbot_message(client, interactive_id or cleaned_content)
+                                    hr_reply = handle_parcel_chatbot_message(client, interactive_id or cleaned_content, sender_phone=from_phone, sender_name=contact_name)
                                 except Exception as _p_err:
                                     print("PARCEL BOT ERROR:", _p_err)
 

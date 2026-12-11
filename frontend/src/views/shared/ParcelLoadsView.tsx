@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, CheckCircle, AlertCircle, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, CheckCircle, AlertCircle, X, Phone, Users } from 'lucide-react';
 import { getAccessToken } from '../../services/api';
 
 export const ParcelLoadsView: React.FC = () => {
   const [loads, setLoads] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [showBookings, setShowBookings] = useState(false);
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
@@ -34,6 +37,27 @@ export const ParcelLoadsView: React.FC = () => {
   useEffect(() => {
     fetchLoads();
   }, []);
+
+  const fetchBookings = async () => {
+    setBookingsLoading(true);
+    try {
+      const res = await fetch('/api/chatbot/product-inquiries/', { headers: authHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        setBookings(data.results || []);
+      }
+    } catch {
+      /* ignore */
+    } finally {
+      setBookingsLoading(false);
+    }
+  };
+
+  const toggleBookings = () => {
+    const next = !showBookings;
+    setShowBookings(next);
+    if (next) fetchBookings();
+  };
 
   const openAdd = () => {
     setEditing(null);
@@ -107,14 +131,28 @@ export const ParcelLoadsView: React.FC = () => {
             Add available routes — lorry owners type <strong>"Hi"</strong> on WhatsApp to view loads &amp; call you. Click <strong>Confirm Order</strong> once booked!
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openAdd}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl cursor-pointer transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Add Parcel Load</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleBookings}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl cursor-pointer transition-colors border ${
+              showBookings
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>{showBookings ? 'Back to Loads' : 'Bookings'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#075E54] hover:bg-[#064E3B] rounded-xl cursor-pointer transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Parcel Load</span>
+          </button>
+        </div>
       </div>
 
       {message && (
@@ -130,6 +168,45 @@ export const ParcelLoadsView: React.FC = () => {
         </div>
       )}
 
+      {showBookings ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10px] font-bold">
+                <th className="px-4 py-3">Name</th>
+                <th className="px-4 py-3">Phone Number</th>
+                <th className="px-4 py-3">Details</th>
+                <th className="px-4 py-3">Time</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {bookingsLoading ? (
+                <tr>
+                  <td colSpan={4} className="px-4 py-8 text-center text-slate-400">Loading bookings...</td>
+                </tr>
+              ) : bookings.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-4 py-8 text-center text-slate-400">No bookings yet.</td>
+                </tr>
+              ) : (
+                bookings.map((b) => (
+                  <tr key={b.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 font-bold text-slate-900">{b.customer_name || 'Lorry Owner'}</td>
+                    <td className="px-4 py-3">
+                      <a href={`tel:${b.customer_phone}`} className="inline-flex items-center gap-1.5 text-[#075E54] font-bold hover:underline">
+                        <Phone className="w-3.5 h-3.5" />
+                        {b.customer_phone}
+                      </a>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">{b.product_details || b.product_code}</td>
+                    <td className="px-4 py-3 text-slate-500">{b.created_at ? new Date(b.created_at).toLocaleString() : '-'}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
@@ -202,6 +279,7 @@ export const ParcelLoadsView: React.FC = () => {
           </tbody>
         </table>
       </div>
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">

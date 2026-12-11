@@ -2,7 +2,7 @@ import re
 from apps.chatbot.models import ParcelLoad
 
 
-def handle_parcel_chatbot_message(client, message_text):
+def handle_parcel_chatbot_message(client, message_text, sender_phone='', sender_name=''):
     """
     Live Parcel / Lorry Load Board responder for logistics clients (e.g. Infisq Innovations).
     Only activates if the client has ParcelLoad records.
@@ -24,8 +24,30 @@ def handle_parcel_chatbot_message(client, message_text):
             ],
         }
 
+    if cmd in ('parcel_confirm_order', 'confirm order', '✅ confirm order'):
+        if sender_phone:
+            try:
+                from apps.chatbot.models import ProductInquiry
+                ProductInquiry.objects.create(
+                    client=client,
+                    customer_phone=sender_phone,
+                    customer_name=sender_name or 'Lorry Owner',
+                    product_code='PARCEL-ORDER',
+                    product_details='Lorry Owner Confirm Order',
+                    action='BOOK',
+                )
+            except Exception as e:
+                print("PARCEL BOOKING SAVE ERROR:", e)
+        return {
+            'text': (
+                "✅ *Order Request Received!*\n\n"
+                "Our dispatch team has received your contact details and will call you shortly."
+            ),
+            'buttons': [{'id': 'parcel_view_loads', 'title': '📦 View Loads'}],
+        }
+
     if cmd in ('parcel_view_loads', 'parcel_view', 'parcel_refresh', 'view loads', 'view available loads', 'view available loa', 'refresh loads') or 'available loa' in cmd or 'refresh loads' in cmd or 'view loads' in cmd:
-        loads = list(ParcelLoad.objects.filter(client=client, status='AVAILABLE').order_by('-created_at')[:10])
+        loads = list(ParcelLoad.objects.filter(client=client, status='AVAILABLE').order_by('-created_at')[:6])
         if not loads:
             return {
                 'text': "📦 No available parcel loads right now. Please check back shortly!",
@@ -34,14 +56,20 @@ def handle_parcel_chatbot_message(client, message_text):
         lines = [f"📦 *Available Parcel Loads — {client.name}*\n"]
         for idx, ld in enumerate(loads, 1):
             mat = f"\n• Material: {ld.material_details}" if ld.material_details else ""
-            lines.append(
+            entry = (
                 f"{idx}️⃣ *{ld.load_code}: {ld.from_city} → {ld.to_city}*{mat}\n"
-                f"• Call Dispatch: *{ld.contact_phone}*\n"
+                f"• Call: *{ld.contact_phone}*\n"
             )
-        lines.append("📞 *Call the number above to book a load!*")
+            if len("\n".join(lines)) + len(entry) > 900:
+                break
+            lines.append(entry)
+        lines.append("📞 *Call the number above or tap Confirm Order!*")
         return {
-            'text': "\n".join(lines),
-            'buttons': [{'id': 'parcel_view_loads', 'title': '🔄 Refresh Loads'}],
+            'text': "\n".join(lines)[:1000],
+            'buttons': [
+                {'id': 'parcel_confirm_order', 'title': '✅ Confirm Order'},
+                {'id': 'parcel_view_loads', 'title': '🔄 Refresh Loads'},
+            ],
         }
 
     return None
