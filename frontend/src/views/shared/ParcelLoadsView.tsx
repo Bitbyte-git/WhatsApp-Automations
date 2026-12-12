@@ -61,13 +61,27 @@ export const ParcelLoadsView: React.FC = () => {
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ load_code: '', date: '', time_hr: '09', time_min: '00', time_ampm: 'AM', from_city: '', to_city: '', material: '', weight: '', contact_phone: '' });
+    setForm({ load_code: '', date: '', from_city: '', to_city: '', material: '', weight: '', contact_phone: '' });
     setModalOpen(true);
   };
 
   const openEdit = (ld: any) => {
     setEditing(ld);
-    setForm({ ...ld, date: '', time_hr: '09', time_min: '00', time_ampm: 'AM', material: ld.material_details || '', weight: '' });
+    const raw = String(ld.material_details || '').replace(/^\[|\]/g, '').replace(/\]/g, '');
+    const parts = raw.split('·').map((s: string) => s.trim()).filter(Boolean);
+    let date = '';
+    let material = ld.material_details || '';
+    let weight = '';
+    if (parts.length >= 3 && /^\d{4}-\d{2}-\d{2}/.test(parts[0])) {
+      const dtTokens = parts[0].split(' ');
+      date = dtTokens[0] || '';
+      material = parts[1] || '';
+      weight = parts.slice(2).join(' · ') || '';
+    } else if (parts.length === 2) {
+      material = parts[0];
+      weight = parts[1];
+    }
+    setForm({ ...ld, date, material, weight });
     setModalOpen(true);
   };
 
@@ -78,7 +92,7 @@ export const ParcelLoadsView: React.FC = () => {
     try {
       const url = editing ? `/api/chatbot/parcel-loads/${editing.id}/` : '/api/chatbot/parcel-loads/';
       const method = editing ? 'PATCH' : 'POST';
-      const dtStr = form.date ? `${form.date} ${form.time_hr || '09'}:${form.time_min || '00'} ${form.time_ampm || 'AM'}` : '';
+      const dtStr = form.date ? form.date : '';
       const matParts = [dtStr, form.material, form.weight].filter(Boolean).join(' · ');
       const payload = { ...form, material_details: matParts || form.material_details };
       const res = await fetch(url, {
@@ -224,7 +238,6 @@ export const ParcelLoadsView: React.FC = () => {
             <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10px] font-bold">
               <th className="px-4 py-3">Load ID</th>
               <th className="px-4 py-3">Date</th>
-              <th className="px-4 py-3">Time</th>
               <th className="px-4 py-3">From → To</th>
               <th className="px-4 py-3">Material</th>
               <th className="px-4 py-3">Weight</th>
@@ -236,11 +249,11 @@ export const ParcelLoadsView: React.FC = () => {
           <tbody className="divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan={9} className="px-4 py-8 text-center text-slate-400">Loading loads...</td>
+                <td colSpan={8} className="px-4 py-8 text-center text-slate-400">Loading loads...</td>
               </tr>
             ) : loads.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
                   No lorry loads yet. Click "Add Lorry Load" to publish a route.
                 </td>
               </tr>
@@ -249,13 +262,11 @@ export const ParcelLoadsView: React.FC = () => {
                 const raw = String(ld.material_details || '').replace(/^\[|\]/g, '').replace(/\]/g, '');
                 const parts = raw.split('·').map((s: string) => s.trim()).filter(Boolean);
                 let dDate = '-';
-                let dTime = '-';
                 let dMat = '-';
                 let dWeight = '-';
                 if (parts.length >= 3 && /^\d{4}-\d{2}-\d{2}/.test(parts[0])) {
                   const dtTokens = parts[0].split(' ');
                   dDate = dtTokens[0] || '-';
-                  dTime = dtTokens.slice(1).join(' ') || '-';
                   dMat = parts[1] || '-';
                   dWeight = parts.slice(2).join(' · ') || '-';
                 } else if (parts.length === 2) {
@@ -268,7 +279,6 @@ export const ParcelLoadsView: React.FC = () => {
                 <tr key={ld.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3 font-mono font-bold text-slate-800">{ld.load_code}</td>
                   <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dDate}</td>
-                  <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dTime}</td>
                   <td className="px-4 py-3 font-bold text-slate-800 whitespace-nowrap">
                     {ld.from_city} → {ld.to_city}
                   </td>
@@ -319,48 +329,15 @@ export const ParcelLoadsView: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleSave} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Date *</label>
-                  <input
-                    required={!editing}
-                    type="date"
-                    value={form.date || ''}
-                    onChange={(e) => setForm({ ...form, date: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Time (12h) *</label>
-                  <div className="flex gap-1">
-                    <select
-                      value={form.time_hr || '09'}
-                      onChange={(e) => setForm({ ...form, time_hr: e.target.value })}
-                      className="w-full px-2 py-2 border border-slate-200 rounded-xl bg-white"
-                    >
-                      {['01','02','03','04','05','06','07','08','09','10','11','12'].map((h) => (
-                        <option key={h} value={h}>{h}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={form.time_min || '00'}
-                      onChange={(e) => setForm({ ...form, time_min: e.target.value })}
-                      className="w-full px-2 py-2 border border-slate-200 rounded-xl bg-white"
-                    >
-                      {['00','15','30','45'].map((m) => (
-                        <option key={m} value={m}>{m}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={form.time_ampm || 'AM'}
-                      onChange={(e) => setForm({ ...form, time_ampm: e.target.value })}
-                      className="w-full px-2 py-2 border border-slate-200 rounded-xl bg-white font-bold"
-                    >
-                      <option value="AM">AM</option>
-                      <option value="PM">PM</option>
-                    </select>
-                  </div>
-                </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Date *</label>
+                <input
+                  required={!editing}
+                  type="date"
+                  value={form.date || ''}
+                  onChange={(e) => setForm({ ...form, date: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">From City *</label>
