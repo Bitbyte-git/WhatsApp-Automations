@@ -12,9 +12,13 @@ import {
   Printer,
   CheckCircle,
   X,
+  Building2,
+  ArrowLeft,
+  Flame,
+  ShieldCheck,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { WalletTransaction } from '../../types';
+import { WalletTransaction, UsageRecord } from '../../types';
 import { Badge } from '../../components/Badge';
 import { EmptyState } from '../../components/EmptyState';
 import { useAuth } from '../../context/AuthContext';
@@ -23,6 +27,16 @@ import { TableSkeleton, useInfiniteScroll, InfiniteScrollFooter } from '../../co
 
 export const TransactionsView: React.FC = () => {
   const { user, activeTenantId } = useAuth();
+  const isSuperAdmin =
+    user?.is_superuser ||
+    user?.role === 'SUPER_ADMIN' ||
+    user?.role === 'MASTER_ADMIN' ||
+    user?.role === 'ADMIN' ||
+    window.location.pathname.startsWith('/admin');
+  const [adminTab, setAdminTab] = useState<'meta_less' | 'admin' | 'clients'>('meta_less');
+  const [usageRecords, setUsageRecords] = useState<UsageRecord[]>([]);
+  const [clientsList, setClientsList] = useState<any[]>([]);
+  const [selectedClient, setSelectedClient] = useState<{ id: number; name: string } | null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const { visibleCount, hasMore, loadingMore, sentinelRef } = useInfiniteScroll(transactions.length, 20, 20);
   const visibleTransactions = transactions.slice(0, visibleCount);
@@ -45,6 +59,15 @@ export const TransactionsView: React.FC = () => {
 
       const res = await api.getTransactions(params.toString());
       setTransactions(res.results || res || []);
+
+      if (isSuperAdmin) {
+        const [usageRes, clientsRes] = await Promise.all([
+          api.getUsageRecords(''),
+          api.getClients(),
+        ]);
+        setUsageRecords(usageRes.results || usageRes || []);
+        setClientsList(clientsRes.results || clientsRes || []);
+      }
     } catch {
       setTransactions([]);
     } finally {
@@ -59,6 +82,17 @@ export const TransactionsView: React.FC = () => {
   const handlePrintBill = () => {
     window.print();
   };
+
+  const metaLessRecords = usageRecords.filter((r) => parseFloat(String(r.meta_cost || '0')) > 0);
+  const totalMetaLess = metaLessRecords.reduce((acc, r) => acc + parseFloat(String(r.meta_cost || '0')), 0);
+  const adminOwnTx = transactions.filter(
+    (t) =>
+      (user?.client_details?.id && t.client === user.client_details.id) ||
+      String(t.client_name || '').toLowerCase().includes('bit byte')
+  );
+  const selectedClientUsage = selectedClient
+    ? usageRecords.filter((r) => r.client === selectedClient.id || r.client_name === selectedClient.name)
+    : [];
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -76,10 +110,209 @@ export const TransactionsView: React.FC = () => {
             Payment Transactions & Bills
           </h1>
           <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-            View all wallet recharges, payments, and message debits. Download official PDF payment receipts.
+            {isSuperAdmin
+              ? 'Separate tracking for Meta Real Deductions, Admin Own Transactions, and Client-wise Dual-Cost Ledger.'
+              : 'View all wallet recharges, payments, and message debits. Download official PDF payment receipts.'}
           </p>
         </div>
       </div>
+
+      {/* Admin 3-Tab Switcher */}
+      {isSuperAdmin && (
+        <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs">
+          <button
+            type="button"
+            onClick={() => { setAdminTab('meta_less'); setSelectedClient(null); }}
+            className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              adminTab === 'meta_less' ? 'bg-[#075E54] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Flame className="w-4 h-4" />
+            <span>Meta Less Transactions</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setAdminTab('admin'); setSelectedClient(null); }}
+            className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              adminTab === 'admin' ? 'bg-[#075E54] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Admin Transactions</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setAdminTab('clients'); setSelectedClient(null); }}
+            className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              adminTab === 'clients' ? 'bg-[#075E54] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Building2 className="w-4 h-4" />
+            <span>Client Transactions</span>
+          </button>
+        </div>
+      )}
+
+      {/* TAB 1: Meta Less Transactions (Admin Only) */}
+      {isSuperAdmin && adminTab === 'meta_less' && (
+        <div className="space-y-4">
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-bold uppercase text-amber-700">Total Real Meta Balance Deducted</p>
+              <p className="text-2xl font-black text-amber-900 mt-0.5">₹{totalMetaLess.toFixed(2)}</p>
+            </div>
+            <span className="text-xs font-bold text-amber-800 bg-amber-100 px-3 py-1 rounded-full">
+              {metaLessRecords.length} Billable Messages
+            </span>
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Client</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3 text-right">Meta Cost (Real)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {metaLessRecords.length === 0 ? (
+                    <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-400">No billable Meta deductions yet.</td></tr>
+                  ) : (
+                    metaLessRecords.map((r) => (
+                      <tr key={r.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3 text-slate-600">{new Date(r.created_at).toLocaleString()}</td>
+                        <td className="px-4 py-3 font-bold text-slate-800">{r.client_name || '-'}</td>
+                        <td className="px-4 py-3"><Badge variant="info">{r.category}</Badge></td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-amber-700">₹{parseFloat(String(r.meta_cost)).toFixed(2)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: Admin Own Transactions */}
+      {isSuperAdmin && adminTab === 'admin' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100">
+            <h2 className="text-sm font-bold text-slate-900">Admin Own Transactions (Bit Byte Technologies)</h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Description</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {adminOwnTx.length === 0 ? (
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-400">No Admin own transactions yet.</td></tr>
+                ) : (
+                  adminOwnTx.map((t) => (
+                    <tr key={t.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 text-slate-600">{new Date(t.created_at).toLocaleString()}</td>
+                      <td className="px-4 py-3 font-semibold text-slate-800">{t.description}</td>
+                      <td className="px-4 py-3"><Badge variant="neutral">{t.category || t.transaction_type}</Badge></td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">₹{parseFloat(String(t.amount)).toFixed(2)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: Client Transactions (Business Name List -> Click -> Dual-Cost Table) */}
+      {isSuperAdmin && adminTab === 'clients' && (
+        <div className="space-y-4">
+          {!selectedClient ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {clientsList.map((c) => {
+                const cCount = usageRecords.filter((r) => r.client === c.id || r.client_name === c.name).length;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedClient({ id: c.id, name: c.name })}
+                    className="text-left bg-white p-5 rounded-2xl border border-slate-200 hover:border-[#075E54] hover:shadow-md transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#075E54] flex items-center justify-center">
+                          <Building2 className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-black text-slate-900">{c.name}</p>
+                          <p className="text-[11px] text-slate-500">{cCount} usage records</p>
+                        </div>
+                      </div>
+                      <ArrowUpRight className="w-4 h-4 text-slate-400" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setSelectedClient(null)}
+                className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#075E54] hover:underline cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to All Clients</span>
+              </button>
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div className="p-4 border-b border-slate-100">
+                  <h2 className="text-sm font-bold text-slate-900">{selectedClient.name} — Transactions</h2>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
+                        <th className="px-4 py-3">Date</th>
+                        <th className="px-4 py-3">Client</th>
+                        <th className="px-4 py-3">Category</th>
+                        <th className="px-4 py-3 text-right">Meta Cost (Real)</th>
+                        <th className="px-4 py-3 text-right">Bit Byte Profit</th>
+                        <th className="px-4 py-3 text-right">Amount Charged</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {selectedClientUsage.length === 0 ? (
+                        <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">No transactions for {selectedClient.name} yet.</td></tr>
+                      ) : (
+                        selectedClientUsage.map((r) => (
+                          <tr key={r.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3 text-slate-600">{new Date(r.created_at).toLocaleString()}</td>
+                            <td className="px-4 py-3 font-bold text-slate-800">{r.client_name || selectedClient.name}</td>
+                            <td className="px-4 py-3"><Badge variant="info">{r.category}</Badge></td>
+                            <td className="px-4 py-3 text-right font-mono text-amber-700">₹{parseFloat(String(r.meta_cost || '0')).toFixed(2)}</td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700">+₹{parseFloat(String(r.platform_fee || '0')).toFixed(2)}</td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">₹{parseFloat(String(r.amount_charged || '0')).toFixed(2)}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!isSuperAdmin && (
+      <>
 
       {/* Filters & Search */}
       <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -329,6 +562,8 @@ export const TransactionsView: React.FC = () => {
           </Modal>
         );
       })()}
+      </>
+      )}
     </div>
   );
 };
