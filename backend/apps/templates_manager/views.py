@@ -73,6 +73,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
 
         user = request.user
         account = None
+        target_client = None
         account_id = request.data.get('whatsapp_account') or request.data.get('whatsapp_account_id')
 
         if user.is_superadmin:
@@ -88,8 +89,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                 target_client = _get_admin_client(user)
                 account = (
                     WhatsAppAccount.objects.filter(client=target_client, connection_status='CONNECTED').first()
-                    or WhatsAppAccount.objects.filter(phone_number__contains='99444').first()
-                    or WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
+                    or WhatsAppAccount.objects.filter(client=target_client).first()
                 )
         elif user.client:
             target_client = user.client
@@ -101,6 +101,9 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
 
         if not target_client and account:
             target_client = account.client
+
+        if not target_client:
+            return Response({'error': 'No client workspace found.'}, status=status.HTTP_400_BAD_REQUEST)
 
         from apps.billing.services import require_positive_wallet
         ok, wallet, err_msg = require_positive_wallet(
@@ -167,7 +170,10 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         return Response(out_serializer.data, status=status.HTTP_201_CREATED)
 
     def _resolve_meta_client(self, instance):
-        account = instance.whatsapp_account or (
+        account = instance.whatsapp_account
+        if account and account.client_id != instance.client_id:
+            return None, None
+        account = account or (
             WhatsAppAccount.objects.filter(client=instance.client, connection_status='CONNECTED').first()
             or WhatsAppAccount.objects.filter(client=instance.client).first()
         )
@@ -281,7 +287,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         """
         instance = self.get_object()
         account = instance.whatsapp_account
-        if not account:
+        if not account or account.client_id != instance.client_id:
             return Response(
                 {'error': 'This template is not linked to a WhatsApp account, so it was not deleted.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -359,6 +365,8 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         otp_code = str(request.data.get('otp_code', '')).strip() or f'{random.randint(100000, 999999)}'
 
         account = template.whatsapp_account
+        if account and account.client_id != template.client_id:
+            return Response({'error': 'Template account belongs to another workspace.'}, status=status.HTTP_400_BAD_REQUEST)
         if not account:
             account = WhatsAppAccount.objects.filter(client=template.client, connection_status='CONNECTED').first()
         if not account:
@@ -551,7 +559,8 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
 
         account = None
         if account_id:
-            account = WhatsAppAccount.objects.filter(id=account_id).first()
+            accounts = WhatsAppAccount.objects.all() if user.is_superadmin else WhatsAppAccount.objects.filter(client=user.client)
+            account = accounts.filter(id=account_id).first()
         elif user.client:
             account = (
                 WhatsAppAccount.objects.filter(client=user.client, connection_status='CONNECTED').first()
@@ -629,9 +638,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                     buttons = comp.get('buttons', [])
 
             # Check if this template already exists in our database
-            existing = MessageTemplate.objects.filter(name=name, language=lang).first()
-            if not existing:
-                existing = MessageTemplate.objects.filter(name=name).first()
+            existing = MessageTemplate.objects.filter(client=account.client, name=name, language=lang).first()
 
             if existing:
                 # Update review status, category, and components on the existing record
@@ -678,7 +685,8 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         if meta_templates is not None:
             stale_qs = MessageTemplate.objects.filter(
                 db_models.Q(whatsapp_account=account) |
-                db_models.Q(client=account.client, whatsapp_account__isnull=True)
+                db_models.Q(whatsapp_account__isnull=True),
+                client=account.client,
             ).exclude(status='DRAFT').exclude(name__in=meta_names)
             deleted_count, _ = stale_qs.delete()
         else:

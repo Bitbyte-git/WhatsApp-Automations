@@ -73,7 +73,11 @@ class ClientViewSet(viewsets.ModelViewSet):
 
 class ClientMembershipViewSet(viewsets.ModelViewSet):
     serializer_class = ClientMembershipSerializer
-    permission_classes = [permissions.IsAuthenticated]
+
+    def get_permissions(self):
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            return [IsSuperAdminUser()]
+        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         user = self.request.user

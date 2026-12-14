@@ -1,4 +1,5 @@
 import os
+from hmac import compare_digest
 from rest_framework import status, views, permissions, viewsets
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -36,35 +37,25 @@ class LoginView(views.APIView):
         email = str(request.data.get('email', '')).strip().lower()
         password = str(request.data.get('password', '')).strip()
 
-        # Instant 1-second Master Admin Login (via Render Environment or hardcoded master)
-        admin_env_email = os.environ.get('ADMIN_EMAIL', 'bitbyte.senthil@gmail.com').strip().lower()
-        admin_env_password = os.environ.get('ADMIN_PASSWORD', 'Senthil@2026').strip()
-
-        is_master_admin = (
-            (email == admin_env_email and (password == admin_env_password or password.lower() == admin_env_password.lower())) or
-            (email == 'bitbyte.senthil@gmail.com' and password in ['Senthil@2026', 'senthil@2026']) or
-            (email == 'admin@bitbytetech.org' and password in ['ChangeMe@123', 'Senthil@2026'])
+        admin_env_email = os.environ.get('ADMIN_EMAIL', '').strip().lower()
+        admin_env_password = os.environ.get('ADMIN_PASSWORD', '').strip()
+        is_master_admin = bool(
+            admin_env_email and admin_env_password and email == admin_env_email
+            and compare_digest(password.encode('utf-8'), admin_env_password.encode('utf-8'))
         )
 
         if is_master_admin:
-            user = User.objects.select_related('client').filter(email=email).first()
+            user = User.objects.select_related('client').filter(email__iexact=email).first()
             if not user:
-                user = User.objects.create(
+                user = User.objects.create_superuser(
                     email=email,
-                    full_name='Senthilkumar S (BitByte Founder)' if 'senthil' in email else 'BitByte System Admin',
-                    role='SUPERADMIN',
-                    is_staff=True,
-                    is_superuser=True,
-                    is_active=True,
-                    phone_number='+919944495366'
+                    full_name='BitByte System Admin',
                 )
-            # Ensure superadmin privileges are guaranteed
-            elif not user.is_superuser or not user.is_staff or user.role != 'SUPERADMIN' or not user.is_active:
-                user.is_superuser = True
-                user.is_staff = True
-                user.role = 'SUPERADMIN'
-                user.is_active = True
-                user.save(update_fields=['is_superuser', 'is_staff', 'role', 'is_active'])
+            elif not user.is_superadmin or not user.is_active:
+                return Response(
+                    {'error': 'Configured admin account is inactive or is not a superadmin.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
             refresh = RefreshToken.for_user(user)
             return Response({
@@ -100,6 +91,8 @@ class CurrentUserView(views.APIView):
         return Response(serializer.data)
 
     def patch(self, request):
+        if set(request.data) - {'email', 'full_name', 'phone_number'}:
+            return Response({'error': 'Only profile details can be changed here.'}, status=status.HTTP_403_FORBIDDEN)
         serializer = UserSerializer(request.user, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()

@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+import logging
 import re
 
 from rest_framework import permissions, status
@@ -9,19 +10,21 @@ from rest_framework.views import APIView
 from apps.chatbot.models import EmployeeAttendance, EmployeePayroll, LeaveRequest, ParcelLoad, ProductInquiry
 from apps.clients.models import Client
 
+logger = logging.getLogger(__name__)
+
 
 def _resolve_client(request):
     client = getattr(request.user, 'client', None)
     if client:
         return client
+    if not request.user.is_superadmin:
+        return None
     tenant_id = request.headers.get('X-Tenant-ID')
     if tenant_id:
         c = Client.objects.filter(id=tenant_id).first()
         if c:
             return c
-    if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN'):
-        return Client.objects.filter(status='ACTIVE').order_by('id').first() or Client.objects.order_by('id').first()
-    return None
+    return Client.objects.filter(status='ACTIVE').order_by('id').first() or Client.objects.order_by('id').first()
 
 
 def _to_decimal(val, default='0'):
@@ -379,7 +382,7 @@ class LeaveRequestListView(APIView):
             client = _resolve_client(request)
             if not client:
                 return Response({'results': []})
-            if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN'):
+            if request.user.is_superadmin:
                 qs = LeaveRequest.objects.all().order_by('-created_at')
             else:
                 qs = LeaveRequest.objects.filter(client=client).order_by('-created_at')
@@ -394,7 +397,7 @@ class LeaveRequestActionView(APIView):
 
     def post(self, request, pk):
         client = _resolve_client(request)
-        if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN'):
+        if request.user.is_superadmin:
             lr = LeaveRequest.objects.filter(id=pk).first()
         else:
             lr = LeaveRequest.objects.filter(id=pk, client=client).first()
@@ -417,8 +420,6 @@ class LeaveRequestActionView(APIView):
             from apps.whatsapp.meta_client import MetaCloudAPIClient
             account = (
                 WhatsAppAccount.objects.filter(client=lr.client, connection_status='CONNECTED').first()
-                or WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
-                or WhatsAppAccount.objects.first()
             )
             if account and account.access_token and account.phone_number_id:
                 mc = MetaCloudAPIClient(
@@ -444,7 +445,7 @@ class LeaveRequestActionView(APIView):
                 res = mc.send_text_message(to_num, msg)
                 notified = bool(res.get('success'))
         except Exception:
-            pass
+            logger.exception('Failed to send leave notification for request %s', lr.pk)
 
         return Response({'success': True, 'leave': _serialize_leave(lr), 'whatsapp_notified': notified})
 
@@ -455,7 +456,7 @@ class ProductInquiryListView(APIView):
 
     def get(self, request):
         client = _resolve_client(request)
-        if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN'):
+        if request.user.is_superadmin:
             qs = ProductInquiry.objects.all().order_by('-created_at')
         elif client:
             qs = ProductInquiry.objects.filter(client=client).order_by('-created_at')
@@ -484,7 +485,7 @@ class ProductInquiryDetailView(APIView):
     def patch(self, request, pk):
         client = _resolve_client(request)
         qs = ProductInquiry.objects.filter(id=pk)
-        if not (getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') in ('SUPERADMIN', 'ADMIN')):
+        if not request.user.is_superadmin:
             qs = qs.filter(client=client)
         inq = qs.first()
         if not inq:
@@ -501,13 +502,12 @@ class ProductInquiryDetailView(APIView):
             ParcelLoad.objects.filter(client=inq.client, load_code=inq.product_code).update(status='CONFIRMED')
 
         # Send WhatsApp notification to the lorry owner
+        notified = False
         try:
             from apps.whatsapp.models import WhatsAppAccount
             from apps.whatsapp.meta_client import MetaCloudAPIClient
             acc = (
                 WhatsAppAccount.objects.filter(client=inq.client, connection_status='CONNECTED').first()
-                or WhatsAppAccount.objects.filter(connection_status='CONNECTED').first()
-                or WhatsAppAccount.objects.first()
             )
             if acc and inq.phone_number:
                 mc = MetaCloudAPIClient(acc.phone_number_id, acc.access_token)
@@ -515,11 +515,12 @@ class ProductInquiryDetailView(APIView):
                     msg = f"🎉 *ஆர்டர் உறுதி செய்யப்பட்டது!*\n\n*{inq.product_code}* லோடுக்கான உங்கள் முன்பதிவு *{inq.client.name}* மூலம் உறுதி செய்யப்பட்டது. நன்றி!"
                 else:
                     msg = f"❌ *ஆர்டர் தகவல்*\n\nமன்னிக்கவும், *{inq.client.name}* மூலம் *{inq.product_code}* லோடுக்கான உங்கள் கோரிக்கை தற்போது உறுதி செய்யப்படவில்லை."
-                mc.send_text_message(inq.phone_number, msg)
-        except Exception as e:
-            print("BOOKING NOTIFY ERROR:", e)
+                result = mc.send_text_message(inq.phone_number, msg)
+                notified = bool(result.get('success'))
+        except Exception:
+            logger.exception('Failed to send booking notification for inquiry %s', inq.pk)
 
-        return Response({'id': inq.id, 'status': inq.status})
+        return Response({'id': inq.id, 'status': inq.status, 'whatsapp_notified': notified})
 
 
 def _serialize_load(pl):

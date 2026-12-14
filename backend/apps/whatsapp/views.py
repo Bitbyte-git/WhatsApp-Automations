@@ -2,6 +2,7 @@ from rest_framework import viewsets, permissions, status, views
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from django.conf import settings
 from django.utils import timezone
 from apps.clients.models import Client
@@ -40,12 +41,17 @@ class WhatsAppAccountViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
-        if not user.is_superadmin and user.client:
+        if user.is_superadmin:
+            serializer.save()
+        elif user.client:
             serializer.save(client=user.client)
         else:
-            serializer.save()
+            raise PermissionDenied('A client workspace is required.')
 
     def perform_update(self, serializer):
+        client = serializer.validated_data.get('client')
+        if client and client.pk != serializer.instance.client_id:
+            raise ValidationError({'client': 'Cannot move an account to another workspace.'})
         old_name = serializer.instance.business_name
         account = serializer.save()
         new_name = account.business_name

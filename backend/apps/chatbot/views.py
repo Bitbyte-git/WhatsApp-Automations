@@ -1,6 +1,8 @@
 from rest_framework import viewsets, permissions, filters, status, views
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from django.conf import settings
 from apps.chatbot.models import ChatbotConfiguration, KnowledgeDocument
 from apps.chatbot.serializers import (
     ChatbotConfigSerializer,
@@ -29,36 +31,49 @@ class ChatbotConfigViewSet(viewsets.ModelViewSet):
         return ChatbotConfiguration.objects.none()
 
     def perform_create(self, serializer):
-        user = self.request.user
-        client = None
+        client = self._creation_client(self.request)
+        self._validate_ownership(serializer, client)
+        serializer.save(client=client)
+
+    def _creation_client(self, request):
+        user = request.user
         if not user.is_superadmin:
-            client = user.client
-        else:
-            client = serializer.validated_data.get('client')
+            if not user.client_id:
+                raise PermissionDenied('A client workspace is required.')
+            return user.client
+        cid = request.data.get('client') or request.data.get('client_id') or request.headers.get('X-Tenant-ID')
+        if cid:
+            client = Client.objects.filter(id=cid).first()
             if not client:
-                cid = self.request.data.get('client_id') or self.request.headers.get('X-Tenant-ID')
-                if cid:
-                    client = Client.objects.filter(id=cid).first()
-            if not client:
-                client = Client.objects.first()
+                raise ValidationError({'client': 'Client not found.'})
+            return client
+        client = user.client or Client.objects.first()
+        if not client:
+            raise ValidationError({'client': 'A client workspace is required.'})
+        return client
+
+    def _validate_ownership(self, serializer, client):
+        requested_client = serializer.validated_data.get('client')
+        if requested_client and requested_client != client:
+            raise ValidationError({'client': 'Cannot move a chatbot to another workspace.'})
+        account = serializer.validated_data.get('whatsapp_account')
+        if account and account.client_id != client.id:
+            raise ValidationError({'whatsapp_account': 'Account must belong to the same workspace.'})
+
+    def perform_update(self, serializer):
+        client = serializer.instance.client
+        self._validate_ownership(serializer, client)
         serializer.save(client=client)
 
     def create(self, request, *args, **kwargs):
         # Support seamless save/upsert since client -> ChatbotConfiguration is OneToOne
-        user = request.user
-        client = user.client if not user.is_superadmin else None
-        if not client:
-            cid = request.data.get('client') or request.data.get('client_id') or request.headers.get('X-Tenant-ID')
-            if cid:
-                client = Client.objects.filter(id=cid).first()
-            if not client:
-                client = Client.objects.first()
+        client = self._creation_client(request)
 
         existing = ChatbotConfiguration.objects.filter(client=client).first() if client else None
         if existing:
             serializer = self.get_serializer(existing, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
-            serializer.save()
+            self.perform_update(serializer)
             return Response(serializer.data, status=status.HTTP_200_OK)
         return super().create(request, *args, **kwargs)
 
@@ -88,8 +103,10 @@ class ChatbotConfigViewSet(viewsets.ModelViewSet):
         """
         user = request.user
         client = user.client if hasattr(user, 'client') and user.client else None
-        if not client:
+        if not client and user.is_superadmin:
             client = Client.objects.first()
+        if not client:
+            raise PermissionDenied('A client workspace is required.')
 
         phone_number = request.data.get('phone_number', '')
         incoming_text = str(request.data.get('message', '')).strip().lower()
@@ -132,8 +149,6 @@ class ChatbotConfigViewSet(viewsets.ModelViewSet):
 
             account = (
                 WhatsAppAccount.objects.filter(client=client, connection_status='CONNECTED').first()
-                or WhatsAppAccount.objects.filter(phone_number__contains='99444').first()
-                or WhatsAppAccount.objects.first()
             )
             if account and account.phone_number_id:
                 meta = MetaCloudAPIClient(
@@ -187,8 +202,23 @@ class KnowledgeDocumentViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         user = self.request.user
         client = user.client if not user.is_superadmin else serializer.validated_data.get('client')
-        # Ensure chatbot belongs to client
+        if not client:
+            raise PermissionDenied('A client workspace is required.')
+        self._validate_ownership(serializer, client)
         chatbot = serializer.validated_data.get('chatbot')
         if not chatbot:
             chatbot, _ = ChatbotConfiguration.objects.get_or_create(client=client)
         serializer.save(client=client, chatbot=chatbot)
+
+    def _validate_ownership(self, serializer, client):
+        requested_client = serializer.validated_data.get('client')
+        if requested_client and requested_client != client:
+            raise ValidationError({'client': 'Cannot move a document to another workspace.'})
+        chatbot = serializer.validated_data.get('chatbot')
+        if chatbot and chatbot.client_id != client.id:
+            raise ValidationError({'chatbot': 'Chatbot must belong to the same workspace.'})
+
+    def perform_update(self, serializer):
+        client = serializer.instance.client
+        self._validate_ownership(serializer, client)
+        serializer.save(client=client)

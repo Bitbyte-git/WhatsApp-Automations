@@ -1,6 +1,6 @@
 from rest_framework import viewsets, permissions, filters, status, views
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from django.conf import settings
 from django.utils import timezone
@@ -68,7 +68,15 @@ class ContactViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         user = self.request.user
         client = user.client if not user.is_superadmin else serializer.validated_data.get('client')
+        if not client:
+            raise PermissionDenied('A client workspace is required.')
         serializer.save(client=client)
+
+    def perform_update(self, serializer):
+        client = serializer.validated_data.get('client')
+        if client and client.pk != serializer.instance.client_id:
+            raise ValidationError({'client': 'Cannot move a contact to another workspace.'})
+        serializer.save()
 
     @action(detail=False, methods=['post'])
     def batch_import(self, request):

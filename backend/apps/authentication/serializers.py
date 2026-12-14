@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
+from django.db import transaction
 from rest_framework_simplejwt.tokens import RefreshToken
 from apps.authentication.models import User
 from apps.clients.models import Client, ClientMembership
@@ -24,35 +25,35 @@ class UserSerializer(serializers.ModelSerializer):
 
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=6)
-    client_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    client_name = serializers.CharField(write_only=True)
 
     class Meta:
         model = User
-        fields = ['email', 'password', 'full_name', 'phone_number', 'role', 'client', 'client_name']
+        fields = ['email', 'password', 'full_name', 'phone_number', 'role', 'client_name']
 
+    def validate(self, attrs):
+        if 'client' in self.initial_data:
+            raise serializers.ValidationError({'client': 'Registration cannot join an existing workspace.'})
+        if attrs.get('role', 'CLIENT_ADMIN') != 'CLIENT_ADMIN':
+            raise serializers.ValidationError({'role': 'Registration is limited to client administrators.'})
+        if Client.objects.filter(name__iexact=attrs['client_name'].strip()).exists():
+            raise serializers.ValidationError({'client_name': 'A client business with this name already exists.'})
+        return attrs
+
+    @transaction.atomic
     def create(self, validated_data):
-        client_name = validated_data.pop('client_name', None)
+        client_name = validated_data.pop('client_name').strip()
         password = validated_data.pop('password')
-        client = validated_data.get('client', None)
-
-        if not client and client_name:
-            client, _ = Client.objects.get_or_create(
-                name=client_name,
-                defaults={
-                    'company_email': validated_data.get('email', '').strip().lower(),
-                    'phone_number': validated_data.get('phone_number', '').strip(),
-                }
-            )
-            Wallet.objects.get_or_create(client=client, defaults={'balance': 0.0000})
-            validated_data['client'] = client
-
+        validated_data['role'] = 'CLIENT_ADMIN'
+        client = Client.objects.create(
+            name=client_name,
+            company_email=validated_data.get('email', '').strip().lower(),
+            phone_number=validated_data.get('phone_number', '').strip(),
+        )
+        Wallet.objects.create(client=client, balance=0)
+        validated_data['client'] = client
         user = User.objects.create_user(password=password, **validated_data)
-        if client:
-            ClientMembership.objects.get_or_create(
-                client=client,
-                user=user,
-                defaults={'role': 'ADMIN'},
-            )
+        ClientMembership.objects.create(client=client, user=user, role='ADMIN')
         return user
 
 class LoginSerializer(serializers.Serializer):
@@ -67,13 +68,10 @@ class LoginSerializer(serializers.Serializer):
         if email and password:
             user = authenticate(email=email, password=password)
             if not user:
-                # Fallback: case-insensitive email and flexible password match
+                # Fallback for case-insensitive email matching.
                 existing_user = User.objects.filter(email__iexact=email).first()
-                if existing_user:
-                    if (existing_user.check_password(password) or
-                        existing_user.check_password(password.capitalize()) or
-                        existing_user.check_password(password.lower())):
-                        user = existing_user
+                if existing_user and existing_user.check_password(password):
+                    user = existing_user
 
             if not user:
                 raise serializers.ValidationError('Invalid email or password.')

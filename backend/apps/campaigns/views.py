@@ -117,6 +117,12 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
         account = campaign.whatsapp_account
         client = campaign.client
+        if (
+            account.client_id != client.id
+            or campaign.template.client_id != client.id
+            or campaign.recipients.exclude(contact__client=client).exists()
+        ):
+            return Response({'error': 'Campaign resources must belong to the same workspace.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # Check WhatsApp gateway configuration
         meta_client = MetaCloudAPIClient(

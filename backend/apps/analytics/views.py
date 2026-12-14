@@ -21,11 +21,15 @@ class OverviewStatsView(views.APIView):
 
     def get(self, request):
         user = request.user
+        if not user.is_superadmin and not user.client_id:
+            return Response({'error': 'No client workspace linked.'}, status=403)
         target_client = user.client if not user.is_superadmin else None
 
         client_filter = request.query_params.get('client_id')
         if user.is_superadmin and client_filter:
             target_client = Client.objects.filter(id=client_filter).first()
+            if not target_client:
+                return Response({'error': 'Client not found.'}, status=404)
 
         # Messages query
         msg_qs = Message.objects.all()
@@ -118,6 +122,8 @@ class MessageUsageAnalyticsView(views.APIView):
 
     def get(self, request):
         user = request.user
+        if not user.is_superadmin and not user.client_id:
+            return Response({'error': 'No client workspace linked.'}, status=403)
         time_range = request.query_params.get('range', '7d')
         now = timezone.now()
 
@@ -192,6 +198,8 @@ class MessageUsageAnalyticsView(views.APIView):
         usage_qs = UsageRecord.objects.filter(created_at__gte=start_date)
         if not user.is_superadmin and user.client:
             usage_qs = usage_qs.filter(client=user.client)
+        elif user.is_superadmin and request.query_params.get('client_id'):
+            usage_qs = usage_qs.filter(client_id=request.query_params.get('client_id'))
 
         categories = {
             'marketing': usage_qs.filter(category='MARKETING').count(),
@@ -219,12 +227,16 @@ class RecentActivityView(views.APIView):
 
     def get(self, request):
         user = request.user
+        if not user.is_superadmin and not user.client_id:
+            return Response({'error': 'No client workspace linked.'}, status=403)
         limit = int(request.query_params.get('limit', 5))
 
         client_id = request.query_params.get('client_id')
         target_client = user.client if not user.is_superadmin else None
         if user.is_superadmin and client_id:
             target_client = Client.objects.filter(id=client_id).first()
+            if not target_client:
+                return Response({'error': 'Client not found.'}, status=404)
 
         # Recent registrations (superadmin only or relevant client)
         recent_clients = []

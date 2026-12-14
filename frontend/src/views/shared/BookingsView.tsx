@@ -44,15 +44,17 @@ export const BookingsView: React.FC<{ confirmedOnly?: boolean }> = ({ confirmedO
         body: JSON.stringify({ status }),
       });
       if (res.ok) {
+        const data = await res.json();
         setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
         setNotice(
-          status === 'CONFIRMED'
-            ? `Order Confirmed for ${loadCode || 'booking'}! WhatsApp notification sent.`
-            : `Order Rejected for ${loadCode || 'booking'}.`
+          `Order ${status === 'CONFIRMED' ? 'Confirmed' : 'Rejected'} for ${loadCode || 'booking'}. ` +
+          (data.whatsapp_notified ? 'WhatsApp notification sent.' : 'WhatsApp notification could not be sent.')
         );
+      } else {
+        setNotice('Could not update the booking. Please try again.');
       }
     } catch {
-      /* ignore */
+      setNotice('Could not update the booking. Please check your connection.');
     } finally {
       setUpdatingId(null);
     }

@@ -1,5 +1,6 @@
 from rest_framework import views, permissions, status, viewsets
 from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from apps.settings_manager.models import PlatformSetting
 from apps.settings_manager.serializers import PlatformSettingSerializer, NotificationSerializer
 from apps.core.models import Notification
@@ -68,10 +69,36 @@ class NotificationViewSet(viewsets.ModelViewSet):
     serializer_class = NotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.is_superadmin:
+            serializer.save()
+            return
+        if not user.client_id:
+            raise PermissionDenied('A client workspace is required.')
+        self._validate_owner(serializer, user.client_id, user.id)
+        serializer.save(client=user.client, user=user)
+
+    def perform_update(self, serializer):
+        if not self.request.user.is_superadmin:
+            self._validate_owner(serializer, serializer.instance.client_id, serializer.instance.user_id)
+        serializer.save()
+
+    def _validate_owner(self, serializer, client_id, user_id):
+        client = serializer.validated_data.get('client')
+        user = serializer.validated_data.get('user')
+        if 'client' in serializer.validated_data and getattr(client, 'pk', None) != client_id:
+            raise ValidationError({'client': 'Cannot change notification workspace.'})
+        if 'user' in serializer.validated_data and getattr(user, 'pk', None) != user_id:
+            raise ValidationError({'user': 'Cannot change notification user.'})
+
     def get_queryset(self):
         user = self.request.user
         if user.is_superadmin:
-            return Notification.objects.all().order_by('-created_at')[:20]
-        if user.client:
-            return Notification.objects.filter(client=user.client).order_by('-created_at')[:20]
-        return Notification.objects.none()
+            qs = Notification.objects.all()
+        elif user.client:
+            qs = Notification.objects.filter(client=user.client)
+        else:
+            qs = Notification.objects.none()
+        qs = qs.order_by('-created_at')
+        return qs[:20] if self.action == 'list' else qs

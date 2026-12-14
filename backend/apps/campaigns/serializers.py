@@ -34,6 +34,19 @@ class CampaignSerializer(serializers.ModelSerializer):
             'failed_count', 'created_at', 'updated_at'
         ]
 
+    def validate(self, attrs):
+        if self.instance:
+            client = self.instance.client
+            if attrs.get('client', client) != client:
+                raise serializers.ValidationError({'client': 'Cannot move a campaign to another workspace.'})
+            account = attrs.get('whatsapp_account', self.instance.whatsapp_account)
+            template = attrs.get('template', self.instance.template)
+            if account.client_id != client.id:
+                raise serializers.ValidationError({'whatsapp_account': 'Account must belong to the same workspace.'})
+            if template.client_id != client.id:
+                raise serializers.ValidationError({'template': 'Template must belong to the same workspace.'})
+        return attrs
+
 
 class CreateCampaignSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=255)

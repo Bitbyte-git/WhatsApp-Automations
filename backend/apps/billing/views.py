@@ -25,10 +25,15 @@ class WalletView(views.APIView):
         user = request.user
         target_client = user.client
 
+        if not user.is_superadmin and not target_client:
+            return Response({'error': 'No client workspace linked.'}, status=status.HTTP_403_FORBIDDEN)
+
         if user.is_superadmin:
             client_id = request.query_params.get('client_id') or request.headers.get('X-Tenant-ID')
             if client_id:
                 target_client = Client.objects.filter(id=client_id).first()
+                if not target_client:
+                    return Response({'error': 'Client not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         if not target_client:
             # Platform superadmin overview of all wallets + dual-cost profit summary

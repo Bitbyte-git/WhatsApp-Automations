@@ -53,6 +53,20 @@ selected client workspace.
 
 ---
 
+## Client workspace access
+
+Public registration creates a new client workspace and a client administrator.
+It cannot join an existing workspace or create a superadmin. Membership changes
+are managed by a superadmin. Client users without an assigned workspace cannot
+access platform-wide wallet or analytics data.
+
+For environment-based superadmin login, configure both `ADMIN_EMAIL` and
+`ADMIN_PASSWORD` securely in Render. Passwords are case-sensitive. An existing
+account at that email must already be an active superadmin; it is never promoted
+automatically. Rotate any credentials previously present in source code.
+
+---
+
 ## Team inbox isolation
 
 The team inbox shows only the signed-in client's conversations. For a
