@@ -15,7 +15,7 @@ DEFAULT_CLIENT_RATES = {
 DEFAULT_META_COSTS = {
     'MARKETING': Decimal('0.86'),
     'UTILITY': Decimal('0.12'),
-    'SERVICE': Decimal('0.45'),
+    'SERVICE': Decimal('0.00'),
     'AUTHENTICATION': Decimal('0.12'),
 }
 
@@ -51,7 +51,7 @@ def get_meta_cost_rates():
     return {
         'MARKETING': _to_decimal(PlatformSetting.get_effective_setting('META_COST_MARKETING', '0.86'), DEFAULT_META_COSTS['MARKETING']),
         'UTILITY': _to_decimal(PlatformSetting.get_effective_setting('META_COST_UTILITY', '0.12'), DEFAULT_META_COSTS['UTILITY']),
-        'SERVICE': _to_decimal(PlatformSetting.get_effective_setting('META_COST_SERVICE', '0.45'), DEFAULT_META_COSTS['SERVICE']),
+        'SERVICE': _to_decimal(PlatformSetting.get_effective_setting('META_COST_SERVICE', '0.00'), DEFAULT_META_COSTS['SERVICE']),
         'AUTHENTICATION': _to_decimal(PlatformSetting.get_effective_setting('META_COST_AUTHENTICATION', '0.12'), DEFAULT_META_COSTS['AUTHENTICATION']),
     }
 
