@@ -44,6 +44,15 @@ WhatsApp/
 
 ---
 
+## Admin WhatsApp usage
+
+The admin overview's WhatsApp usage filter counts usage records by category. The
+1-month, 3-month, 6-month, and 1-year options cover the last 30, 90, 180, and
+365 days respectively; All time includes all records. Counts follow the
+selected client workspace.
+
+---
+
 ## Local Development Setup
 
 ### 1. Backend (Django API)

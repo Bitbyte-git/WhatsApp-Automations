@@ -6,6 +6,10 @@ from apps.clients.models import Client
 from apps.whatsapp.models import WhatsAppAccount
 from apps.inbox.models import Contact, Conversation, Message
 from apps.billing.models import Wallet
+from apps.billing.models import UsageRecord
+from datetime import timedelta
+from unittest.mock import patch
+from django.utils import timezone
 
 class BitByteSaaSTests(TestCase):
     def setUp(self):
@@ -99,3 +103,58 @@ class BitByteSaaSTests(TestCase):
         resp = self.client.get('/api/whatsapp/status/')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertIn('status_message', resp.data)
+
+
+class UsageBreakdownTests(TestCase):
+    def setUp(self):
+        self.api = APIClient()
+        self.admin = User.objects.create_superuser(email='admin@example.com', password='testpass', full_name='Admin')
+        self.tenant = Client.objects.create(name='First', company_email='first@example.com')
+        self.other = Client.objects.create(name='Second', company_email='second@example.com')
+        self.member = User.objects.create_user(
+            email='member@example.com', password='testpass', full_name='Member',
+            role='CLIENT_ADMIN', client=self.tenant,
+        )
+        self.now = timezone.now()
+        for days, category in [(1, 'MARKETING'), (30, 'UTILITY'), (90, 'AUTHENTICATION'), (180, 'SERVICE'), (365, 'MARKETING'), (366, 'SERVICE'), (-1, 'UTILITY')]:
+            record = UsageRecord.objects.create(client=self.tenant, category=category)
+            UsageRecord.objects.filter(pk=record.pk).update(created_at=self.now - timedelta(days=days))
+        UsageRecord.objects.create(client=self.other, category='MARKETING')
+
+    def test_periods_include_the_boundary_and_exclude_older_records(self):
+        self.api.force_authenticate(self.admin)
+        expected = {
+            '30d': {'marketing': 1, 'utility': 1, 'authentication': 0, 'service': 0},
+            '90d': {'marketing': 1, 'utility': 1, 'authentication': 1, 'service': 0},
+            '180d': {'marketing': 1, 'utility': 1, 'authentication': 1, 'service': 1},
+            '365d': {'marketing': 2, 'utility': 1, 'authentication': 1, 'service': 1},
+            'all': {'marketing': 2, 'utility': 2, 'authentication': 1, 'service': 2},
+        }
+        with patch('apps.analytics.views.timezone.now', return_value=self.now):
+            for period, counts in expected.items():
+                with self.subTest(period=period):
+                    response = self.api.get('/api/analytics/usage/', {'range': period, 'client_id': self.tenant.pk})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.data['categories'], counts)
+
+    def test_client_cannot_access_another_clients_usage(self):
+        self.api.force_authenticate(self.member)
+        response = self.api.get('/api/analytics/usage/', {'range': 'all', 'client_id': self.other.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['categories'], {'marketing': 2, 'utility': 2, 'authentication': 1, 'service': 2})
+
+    def test_user_without_a_client_cannot_access_usage(self):
+        user = User.objects.create_user(email='unassigned@example.com', password='testpass', full_name='Unassigned')
+        self.api.force_authenticate(user)
+        response = self.api.get('/api/analytics/usage/', {'range': 'all'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(sum(response.data['categories'].values()), 0)
+
+    def test_invalid_filters_do_not_return_platform_data(self):
+        self.api.force_authenticate(self.admin)
+        self.assertEqual(self.api.get('/api/analytics/usage/', {'range': 'invalid'}).status_code, 400)
+        self.assertEqual(self.api.get('/api/analytics/usage/', {'client_id': 'invalid'}).status_code, 400)
+        self.assertEqual(self.api.get('/api/analytics/usage/', {'client_id': '999999999999999999999'}).status_code, 400)
+        response = self.api.get('/api/analytics/usage/', {'range': 'all', 'client_id': 999999})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(sum(response.data['categories'].values()), 0)

@@ -85,10 +85,13 @@ export const TransactionsView: React.FC = () => {
 
   const metaLessRecords = usageRecords.filter((r) => parseFloat(String(r.meta_cost || '0')) > 0);
   const totalMetaLess = metaLessRecords.reduce((acc, r) => acc + parseFloat(String(r.meta_cost || '0')), 0);
-  const adminOwnTx = transactions.filter(
-    (t) =>
-      (user?.client_details?.id && t.client === user.client_details.id) ||
-      String(t.client_name || '').toLowerCase().includes('bit byte')
+  const adminOwnUsage = usageRecords.filter(
+    (r) =>
+      (user?.client_details?.id && r.client === user.client_details.id) ||
+      String(r.client_name || '').toLowerCase().includes('bit byte')
+  );
+  const nonAdminClients = clientsList.filter(
+    (c) => !String(c.name || '').toLowerCase().includes('bit byte')
   );
   const selectedClientUsage = selectedClient
     ? usageRecords.filter((r) => r.client === selectedClient.id || r.client_name === selectedClient.name)
@@ -184,7 +187,7 @@ export const TransactionsView: React.FC = () => {
                       <tr key={r.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3 text-slate-600">{new Date(r.created_at).toLocaleString()}</td>
                         <td className="px-4 py-3 font-bold text-slate-800">{r.client_name || '-'}</td>
-                        <td className="px-4 py-3"><Badge variant="info">{r.category}</Badge></td>
+                        <td className="px-4 py-3"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">{r.category || '-'}</span></td>
                         <td className="px-4 py-3 text-right font-mono font-bold text-amber-700">₹{parseFloat(String(r.meta_cost)).toFixed(2)}</td>
                       </tr>
                     ))
@@ -207,21 +210,21 @@ export const TransactionsView: React.FC = () => {
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
                   <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Description</th>
                   <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3 text-right">Meta Cost (Real)</th>
                   <th className="px-4 py-3 text-right">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {adminOwnTx.length === 0 ? (
+                {adminOwnUsage.length === 0 ? (
                   <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-400">No Admin own transactions yet.</td></tr>
                 ) : (
-                  adminOwnTx.map((t) => (
-                    <tr key={t.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 text-slate-600">{new Date(t.created_at).toLocaleString()}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-800">{t.description}</td>
-                      <td className="px-4 py-3"><Badge variant="neutral">{t.category || t.transaction_type}</Badge></td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">₹{parseFloat(String(t.amount)).toFixed(2)}</td>
+                  adminOwnUsage.map((r) => (
+                    <tr key={r.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 text-slate-600">{new Date(r.created_at).toLocaleString()}</td>
+                      <td className="px-4 py-3"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">{r.category || '-'}</span></td>
+                      <td className="px-4 py-3 text-right font-mono text-amber-700">₹{parseFloat(String(r.meta_cost || '0')).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">₹{parseFloat(String(r.total_cost || r.cost || '0')).toFixed(2)}</td>
                     </tr>
                   ))
                 )}
@@ -236,7 +239,7 @@ export const TransactionsView: React.FC = () => {
         <div className="space-y-4">
           {!selectedClient ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {clientsList.map((c) => {
+              {nonAdminClients.map((c) => {
                 const cCount = usageRecords.filter((r) => r.client === c.id || r.client_name === c.name).length;
                 return (
                   <button
@@ -295,10 +298,10 @@ export const TransactionsView: React.FC = () => {
                           <tr key={r.id} className="hover:bg-slate-50/70">
                             <td className="px-4 py-3 text-slate-600">{new Date(r.created_at).toLocaleString()}</td>
                             <td className="px-4 py-3 font-bold text-slate-800">{r.client_name || selectedClient.name}</td>
-                            <td className="px-4 py-3"><Badge variant="info">{r.category}</Badge></td>
+                            <td className="px-4 py-3"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">{r.category || '-'}</span></td>
                             <td className="px-4 py-3 text-right font-mono text-amber-700">₹{parseFloat(String(r.meta_cost || '0')).toFixed(2)}</td>
                             <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700">+₹{parseFloat(String(r.platform_fee || '0')).toFixed(2)}</td>
-                            <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">₹{parseFloat(String(r.amount_charged || '0')).toFixed(2)}</td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">₹{parseFloat(String(r.total_cost || r.cost || r.amount_charged || '0')).toFixed(2)}</td>
                           </tr>
                         ))
                       )}

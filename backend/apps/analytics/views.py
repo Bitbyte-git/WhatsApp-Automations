@@ -72,6 +72,43 @@ class OverviewStatsView(views.APIView):
         })
 
 
+class UsageBreakdownView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        periods = {'all': None, '30d': 30, '90d': 90, '180d': 180, '365d': 365}
+        period = request.query_params.get('range', 'all')
+        if period not in periods:
+            return Response({'error': 'Invalid usage range.'}, status=400)
+
+        usage = UsageRecord.objects.all()
+        user = request.user
+        if user.is_superadmin:
+            client_id = request.query_params.get('client_id')
+            if client_id:
+                if (
+                    not client_id.isascii() or not client_id.isdecimal()
+                    or len(client_id) > 19 or not 1 <= int(client_id) <= 9223372036854775807
+                ):
+                    return Response({'error': 'Invalid client ID.'}, status=400)
+                usage = usage.filter(client_id=int(client_id))
+        else:
+            usage = usage.filter(client_id=user.client_id)
+
+        days = periods[period]
+        if days is not None:
+            now = timezone.now()
+            usage = usage.filter(created_at__gte=now - timedelta(days=days), created_at__lte=now)
+
+        counts = usage.aggregate(
+            marketing=Count('id', filter=Q(category='MARKETING')),
+            utility=Count('id', filter=Q(category='UTILITY')),
+            authentication=Count('id', filter=Q(category='AUTHENTICATION')),
+            service=Count('id', filter=Q(category='SERVICE')),
+        )
+        return Response({'range': period, 'categories': counts})
+
+
 class MessageUsageAnalyticsView(views.APIView):
     """
     Time-series message usage reports with filters:
