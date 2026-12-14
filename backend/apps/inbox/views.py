@@ -1,8 +1,9 @@
 from rest_framework import viewsets, permissions, filters, status, views
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from django.conf import settings
 from django.utils import timezone
-from django.db.models import Q
 from decimal import Decimal
 
 from apps.inbox.models import Contact, Conversation, Message
@@ -13,8 +14,34 @@ from apps.inbox.serializers import (
     SendMessageSerializer,
 )
 from apps.whatsapp.models import WhatsAppAccount
+from apps.whatsapp.serializers import WhatsAppAccountSerializer
 from apps.whatsapp.meta_client import MetaCloudAPIClient
 from apps.billing.models import Wallet, WalletTransaction, UsageRecord
+
+
+def inbox_client_id(user):
+    if user.is_superadmin:
+        master_phone_id = settings.META_PHONE_NUMBER_ID
+        if master_phone_id:
+            client_id = WhatsAppAccount.objects.filter(phone_number_id=master_phone_id).values_list('client_id', flat=True).first()
+            if client_id:
+                return client_id
+            raise ValidationError('The configured admin WhatsApp account was not found. Check META_PHONE_NUMBER_ID.')
+        if user.client_id:
+            return user.client_id
+        raise ValidationError('Admin inbox workspace is not configured. Set META_PHONE_NUMBER_ID or assign the admin a client workspace.')
+    if not user.client_id:
+        raise ValidationError('Your inbox workspace is not configured. Contact your administrator.')
+    return user.client_id
+
+
+def inbox_conversations(client_id):
+    return Conversation.objects.filter(
+        client_id=client_id,
+        whatsapp_account__client_id=client_id,
+        contact__client_id=client_id,
+    )
+
 
 class ContactViewSet(viewsets.ModelViewSet):
     """
@@ -141,19 +168,9 @@ class ConversationViewSet(viewsets.ModelViewSet):
     ordering_fields = ['last_message_at', 'unread_count', 'created_at']
 
     def get_queryset(self):
-        user = self.request.user
         status_filter = self.request.query_params.get('status')
         account_filter = self.request.query_params.get('whatsapp_account_id')
-
-        qs = Conversation.objects.none()
-        if user.is_superadmin:
-            client_id = self.request.query_params.get('client_id')
-            if client_id:
-                qs = Conversation.objects.filter(client_id=client_id)
-            else:
-                qs = Conversation.objects.all()
-        elif user.client:
-            qs = Conversation.objects.filter(Q(client=user.client) | Q(whatsapp_account__client=user.client))
+        qs = inbox_conversations(inbox_client_id(self.request.user))
 
         if status_filter:
             qs = qs.filter(status=status_filter.upper())
@@ -162,13 +179,28 @@ class ConversationViewSet(viewsets.ModelViewSet):
 
         return qs.select_related('client', 'whatsapp_account', 'contact', 'assigned_agent')
 
+    def perform_update(self, serializer):
+        client_id = inbox_client_id(self.request.user)
+        client = serializer.validated_data.get('client')
+        if client and client.id != client_id:
+            raise ValidationError({'client': 'Cannot move a conversation to another workspace.'})
+        serializer.save()
+
+    @action(detail=False, methods=['get'])
+    def accounts(self, request):
+        accounts = WhatsAppAccount.objects.filter(client_id=inbox_client_id(request.user)).select_related('client')
+        return Response(WhatsAppAccountSerializer(accounts, many=True).data)
+
     @action(detail=True, methods=['post'])
     def mark_as_read(self, request, pk=None):
         conv = self.get_object()
         conv.unread_count = 0
         conv.save(update_fields=['unread_count'])
         # Mark inbound messages as read
-        conv.messages.filter(direction='INBOUND', status__in=['SENT', 'DELIVERED']).update(
+        conv.messages.filter(
+            client_id=conv.client_id, whatsapp_account_id=conv.whatsapp_account_id,
+            contact_id=conv.contact_id, direction='INBOUND', status__in=['SENT', 'DELIVERED'],
+        ).update(
             status='READ',
             read_at=timezone.now()
         )
@@ -188,9 +220,13 @@ class MessageViewSet(viewsets.ReadOnlyModelViewSet):
         if not conversation_id:
             return Message.objects.none()
 
-        qs = Message.objects.filter(conversation_id=conversation_id)
-        if not user.is_superadmin:
-            qs = qs.filter(Q(client=user.client) | Q(conversation__client=user.client))
+        client_id = inbox_client_id(user)
+        qs = Message.objects.filter(
+            conversation_id=conversation_id, client_id=client_id,
+            conversation__client_id=client_id, conversation__whatsapp_account__client_id=client_id,
+            conversation__contact__client_id=client_id, whatsapp_account__client_id=client_id,
+            contact__client_id=client_id,
+        )
         return qs.order_by('created_at')
 
 
@@ -207,6 +243,7 @@ class SendMessageView(views.APIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         user = request.user
+        client_id = inbox_client_id(user)
         data = serializer.validated_data
         conv_id = data.get('conversation_id')
         account_id = data.get('whatsapp_account_id')
@@ -224,11 +261,9 @@ class SendMessageView(views.APIView):
         contact = None
 
         if conv_id:
-            conversation = Conversation.objects.filter(id=conv_id).select_related('whatsapp_account', 'contact', 'client').first()
+            conversation = inbox_conversations(client_id).filter(id=conv_id).select_related('whatsapp_account', 'contact', 'client').first()
             if not conversation:
                 return Response({'error': 'Conversation not found'}, status=status.HTTP_404_NOT_FOUND)
-            if not user.is_superadmin and conversation.client != user.client:
-                return Response({'error': 'Unauthorized'}, status=status.HTTP_403_FORBIDDEN)
             whatsapp_account = conversation.whatsapp_account
             contact = conversation.contact
 
@@ -240,11 +275,9 @@ class SendMessageView(views.APIView):
                     conversation.whatsapp_account = whatsapp_account
                     conversation.save(update_fields=['whatsapp_account'])
         elif account_id and to_phone:
-            whatsapp_account = WhatsAppAccount.objects.filter(id=account_id).select_related('client').first()
+            whatsapp_account = WhatsAppAccount.objects.filter(id=account_id, client_id=client_id).select_related('client').first()
             if not whatsapp_account:
                 return Response({'error': 'WhatsApp account not found'}, status=status.HTTP_404_NOT_FOUND)
-            if not user.is_superadmin and whatsapp_account.client != user.client:
-                return Response({'error': 'Unauthorized'}, status=status.HTTP_403_FORBIDDEN)
 
             client = whatsapp_account.client
             contact, _ = Contact.objects.get_or_create(

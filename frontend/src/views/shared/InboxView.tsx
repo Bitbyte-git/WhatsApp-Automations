@@ -26,10 +26,8 @@ import { api } from '../../services/api';
 import { Conversation, Message, WhatsAppAccount } from '../../types';
 import { Badge } from '../../components/Badge';
 import { EmptyState } from '../../components/EmptyState';
-import { useAuth } from '../../context/AuthContext';
 
 export const InboxView: React.FC = () => {
-  const { activeTenantId } = useAuth();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConv, setSelectedConv] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -39,7 +37,7 @@ export const InboxView: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [search, setSearch] = useState('');
   const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
-  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
+  const [inboxError, setInboxError] = useState('');
   const [toast, setToast] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   // New Chat Modal State
@@ -67,19 +65,19 @@ export const InboxView: React.FC = () => {
     if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (activeTenantId) params.append('client_id', activeTenantId);
       if (search) params.append('search', search);
-      if (selectedAccountId) params.append('whatsapp_account_id', selectedAccountId);
 
       const res = await api.getConversations(params.toString());
       const convList: Conversation[] = res.results || [];
       setConversations(convList);
-
-      if (convList.length > 0 && !selectedConvRef.current) {
-        setSelectedConv(convList[0]);
+      setInboxError('');
+      setSelectedConv((current) => convList.find((conv) => conv.id === current?.id) || convList[0] || null);
+    } catch (err) {
+      setInboxError(err instanceof Error ? err.message : 'Failed to load conversations.');
+      if (!silent) {
+        setConversations([]);
+        setSelectedConv(null);
       }
-    } catch {
-      if (!silent) setConversations([]);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -87,10 +85,11 @@ export const InboxView: React.FC = () => {
 
   const loadAccounts = async () => {
     try {
-      const tenantParam = activeTenantId ? `client_id=${activeTenantId}` : '';
-      const res = await api.getWhatsAppAccounts(tenantParam);
-      setAccounts(res.results || []);
-    } catch {}
+      setAccounts(await api.getInboxAccounts());
+    } catch (err) {
+      setAccounts([]);
+      setToast({ type: 'error', text: err instanceof Error ? err.message : 'Failed to load inbox accounts.' });
+    }
   };
 
   const loadMessages = async (convId: number, silent = false) => {
@@ -98,25 +97,36 @@ export const InboxView: React.FC = () => {
     try {
       const res = await api.getMessages(convId);
       const newMessages: Message[] = res.results || res || [];
-      setMessages(newMessages);
-    } catch {
-      if (!silent) setMessages([]);
+      if (selectedConvRef.current?.id === convId) setMessages(newMessages);
+    } catch (err) {
+      if (selectedConvRef.current?.id === convId) {
+        if (!silent) setMessages([]);
+        setToast({ type: 'error', text: err instanceof Error ? err.message : 'Failed to load messages.' });
+      }
     } finally {
-      if (!silent) setMessagesLoading(false);
+      if (!silent && selectedConvRef.current?.id === convId) setMessagesLoading(false);
     }
   };
 
   // Initial load
   useEffect(() => {
     loadAccounts();
+  }, []);
+
+  useEffect(() => {
     loadConversations();
-  }, [activeTenantId, search, selectedAccountId]);
+  }, [search]);
 
   // When selected conversation changes
   useEffect(() => {
+    setMessages([]);
     if (selectedConv) {
       loadMessages(selectedConv.id);
-      api.markConversationRead(selectedConv.id).catch(() => {});
+      api.markConversationRead(selectedConv.id).catch((err) => {
+        setToast({ type: 'error', text: err instanceof Error ? err.message : 'Failed to mark conversation as read.' });
+      });
+    } else {
+      setMessagesLoading(false);
     }
   }, [selectedConv?.id]);
 
@@ -132,9 +142,11 @@ export const InboxView: React.FC = () => {
       loadConversations(true);
 
       // 2. Silently update active conversation messages
-      if (selectedConvRef.current) {
-        api.getMessages(selectedConvRef.current.id)
+      const currentId = selectedConvRef.current?.id;
+      if (currentId) {
+        api.getMessages(currentId)
           .then((res) => {
+            if (selectedConvRef.current?.id !== currentId) return;
             const freshMessages: Message[] = res.results || res || [];
             setMessages((prev) => {
               if (
@@ -153,12 +165,16 @@ export const InboxView: React.FC = () => {
               return prev;
             });
           })
-          .catch(() => {});
+          .catch((err) => {
+            if (selectedConvRef.current?.id === currentId) {
+              setToast({ type: 'error', text: err instanceof Error ? err.message : 'Failed to refresh messages.' });
+            }
+          });
       }
     }, 3500);
 
     return () => clearInterval(timer);
-  }, [activeTenantId, selectedAccountId]);
+  }, [search]);
 
   // Calculate 24-Hour Customer Window
   const lastInboundMsg = [...messages].reverse().find((m) => m.direction === 'INBOUND');
@@ -180,7 +196,7 @@ export const InboxView: React.FC = () => {
     setTemplateModalOpen(true);
     setTemplatesLoading(true);
     try {
-      const res = await api.getTemplates();
+      const res = await api.getTemplates(selectedConv ? `client_id=${selectedConv.client}` : '');
       const list = res.results || res || [];
       setTemplates(list.filter((t: any) => t.status === 'APPROVED' || !t.status));
     } catch {
@@ -266,7 +282,7 @@ export const InboxView: React.FC = () => {
         cleanPhone = '+91' + cleanPhone;
       }
 
-      const accId = selectedAccountId || accounts[0]?.id;
+      const accId = accounts[0]?.id;
 
       const res = await api.sendMessage({
         whatsapp_account_id: accId,
@@ -373,16 +389,17 @@ export const InboxView: React.FC = () => {
             {accounts.length > 0 && (
               <div className="flex items-center space-x-2 px-3 py-1.5 bg-[#E8F9EF]/80 border border-[#CBEAD7] rounded-xl text-xs font-semibold text-[#075E54]">
                 <Smartphone className="w-3.5 h-3.5 text-[#16A765] shrink-0" />
-                <span className="truncate font-mono">{accounts[0].business_name} ({accounts[0].phone_number})</span>
+                <span className="truncate font-mono">{accounts.length === 1 ? `${accounts[0].business_name} (${accounts[0].phone_number})` : `${accounts.length} WhatsApp accounts`}</span>
               </div>
             )}
           </div>
 
           {/* Conversation List Items */}
           <div className="flex-1 overflow-y-auto divide-y divide-[#E8F9EF]">
+            {inboxError && <p role="alert" className="m-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800">Could not load inbox: {inboxError}</p>}
             {loading ? (
               <InboxListSkeleton count={6} />
-            ) : conversations.length === 0 ? (
+            ) : conversations.length === 0 && !inboxError ? (
               <div className="p-8 text-center text-xs text-[#718078]">
                 <p className="font-semibold text-[#17211D]">No active conversations</p>
                 <p className="mt-1">Real incoming WhatsApp chats received via Meta webhooks will appear here.</p>

@@ -53,6 +53,16 @@ selected client workspace.
 
 ---
 
+## Team inbox isolation
+
+The team inbox shows only the signed-in client's conversations. For a
+superadmin, it uses the workspace owning the WhatsApp account identified by
+`META_PHONE_NUMBER_ID`; if that setting is empty, the superadmin's assigned
+client workspace is used. If neither is configured, the inbox reports an
+error instead of showing other clients' conversations.
+
+---
+
 ## Local Development Setup
 
 ### 1. Backend (Django API)

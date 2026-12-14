@@ -50,7 +50,11 @@ class ConversationSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at', 'updated_at']
 
     def get_last_message(self, obj):
-        last_msg = obj.messages.order_by('-created_at').first()
+        last_msg = obj.messages.filter(
+            client_id=obj.client_id,
+            whatsapp_account_id=obj.whatsapp_account_id,
+            contact_id=obj.contact_id,
+        ).order_by('-created_at').first()
         if last_msg:
             return MessageSerializer(last_msg).data
         return None

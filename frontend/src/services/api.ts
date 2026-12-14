@@ -1,3 +1,5 @@
+import type { WhatsAppAccount } from '../types';
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
 export class ApiError extends Error {
@@ -207,6 +209,7 @@ export const api = {
   batchImportContacts: (data: any) => api.post<any>('/inbox/contacts/batch_import/', data),
   syncWhatsAppDevice: (data?: any) => api.post<any>('/inbox/contacts/sync_whatsapp_device/', data || {}),
   getConversations: (params = '') => api.get<any>(`/inbox/conversations/${params ? `?${params}` : ''}`),
+  getInboxAccounts: () => api.get<WhatsAppAccount[]>('/inbox/conversations/accounts/'),
   getMessages: (conversationId: number) => api.get<any>(`/inbox/messages/?conversation_id=${conversationId}`),
   sendMessage: (data: any) => api.post<any>('/inbox/send/', data),
   markConversationRead: (id: number) => api.post<any>(`/inbox/conversations/${id}/mark_as_read/`),
