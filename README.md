@@ -69,19 +69,25 @@ automatically. Rotate any credentials previously present in source code.
 
 ## E-commerce carousel
 
-The E-commerce service lets each workspace add JPEG/PNG product images, prepare
-marketing carousel campaigns, and manage separate product requests. Create an
-approved carousel template for the selected WhatsApp account with two quick
-replies and card variables `{{1}}` (product name and description) and `{{2}}`
-(price). Sync existing templates to load their carousel structure. Select the
-same number of active products as the approved template has cards and choose
-opted-in contacts explicitly.
+The E-commerce service reuses the selected workspace's approved Marketing
+carousel templates and the existing campaign, billing, and WhatsApp delivery
+flow. Sync templates from Meta, select the approved template, enter each
+campaign card's product details and JPEG/PNG image, and choose opted-in
+contacts. Product details are entered for that campaign rather than saved in a
+separate product catalog. Card variable `{{1}}` is the product name and
+`{{2}}` is its price/offer. The default card text bolds only the product name;
+keep the main message body free of variables unless personalization is needed.
 
-Products may have a percentage offer between 0 and 100. The discounted price is
-rounded to two decimal places. Campaign cards preserve the original price,
-percentage, and offer price so later edits do not change previous campaigns.
-The carousel preview illustrates the original and discounted prices; verify
-WhatsApp's rendering of the price formatting with the approved template.
+Meta requires the sent carousel to have exactly the number of cards defined
+when its template was approved. A 10-card template must be sent with 10 cards;
+to send 5 products, select a separately approved 5-card template.
+
+Each campaign card may have a percentage offer between 0 and 100. The
+discounted price is rounded to two decimal places. Campaign cards preserve the
+original price, percentage, and offer price so later edits do not change
+previous campaigns. The carousel preview illustrates the original and
+discounted prices; verify WhatsApp's rendering of the price formatting with the
+approved template.
 
 Product images require the configured Cloudinary credentials. Incoming
 e-commerce button replies require `META_APP_SECRET` for webhook signature

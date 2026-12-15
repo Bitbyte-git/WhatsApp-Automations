@@ -5,7 +5,6 @@ from apps.chatbot.ecommerce import (
     EcommerceCampaignCreateView,
     EcommerceInquiryViewSet,
     EcommerceOptionsView,
-    EcommerceProductViewSet,
 )
 from apps.chatbot.hr_views import (
     HRDataSummaryView,
@@ -23,7 +22,6 @@ from apps.chatbot.hr_views import (
 router = SimpleRouter()
 router.register(r'documents', KnowledgeDocumentViewSet, basename='chatbot-document')
 router.register(r'config', ChatbotConfigViewSet, basename='chatbot-config')
-router.register(r'ecommerce/products', EcommerceProductViewSet, basename='ecommerce-product')
 router.register(r'ecommerce/inquiries', EcommerceInquiryViewSet, basename='ecommerce-inquiry')
 
 urlpatterns = [

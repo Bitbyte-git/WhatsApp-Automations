@@ -216,32 +216,11 @@ class ParcelLoad(TimeStampedModel):
         return f"{self.load_code}: {self.from_city} -> {self.to_city} ({self.status})"
 
 
-class EcommerceProduct(TimeStampedModel):
-    client = models.ForeignKey('clients.Client', on_delete=models.CASCADE, related_name='ecommerce_products')
-    name = models.CharField(max_length=120)
-    code = models.CharField(max_length=64)
-    price = models.DecimalField(max_digits=12, decimal_places=2)
-    offer_percentage = models.DecimalField(
-        max_digits=5, decimal_places=2, default=0,
-        validators=[MinValueValidator(0), MaxValueValidator(100)],
-    )
-    currency = models.CharField(max_length=3, default='INR')
-    description = models.CharField(max_length=255, blank=True)
-    image_url = models.URLField(max_length=1024)
-    is_active = models.BooleanField(default=True)
-
-    class Meta:
-        ordering = ['-created_at']
-        unique_together = [('client', 'code')]
-
-
 class EcommerceCampaignCard(models.Model):
     campaign = models.ForeignKey('campaigns.Campaign', on_delete=models.CASCADE, related_name='ecommerce_cards')
-    product = models.ForeignKey(EcommerceProduct, on_delete=models.SET_NULL, null=True, blank=True)
     card_index = models.PositiveSmallIntegerField()
     product_name = models.CharField(max_length=120)
     product_code = models.CharField(max_length=64)
-    description = models.CharField(max_length=255, blank=True)
     price = models.DecimalField(max_digits=12, decimal_places=2)
     offer_percentage = models.DecimalField(
         max_digits=5, decimal_places=2, default=0,

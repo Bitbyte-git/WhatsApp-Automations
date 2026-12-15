@@ -21,7 +21,6 @@ class Migration(migrations.Migration):
                 ('card_index', models.PositiveSmallIntegerField()),
                 ('product_name', models.CharField(max_length=120)),
                 ('product_code', models.CharField(max_length=64)),
-                ('description', models.CharField(blank=True, max_length=255)),
                 ('price', models.DecimalField(decimal_places=2, max_digits=12)),
                 ('offer_percentage', models.DecimalField(decimal_places=2, default=0, max_digits=5, validators=[MinValueValidator(0), MaxValueValidator(100)])),
                 ('offer_price', models.DecimalField(decimal_places=2, max_digits=12)),
@@ -51,32 +50,6 @@ class Migration(migrations.Migration):
             options={
                 'ordering': ['-created_at'],
             },
-        ),
-        migrations.CreateModel(
-            name='EcommerceProduct',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('created_at', models.DateTimeField(auto_now_add=True, db_index=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('name', models.CharField(max_length=120)),
-                ('code', models.CharField(max_length=64)),
-                ('price', models.DecimalField(decimal_places=2, max_digits=12)),
-                ('offer_percentage', models.DecimalField(decimal_places=2, default=0, max_digits=5, validators=[MinValueValidator(0), MaxValueValidator(100)])),
-                ('currency', models.CharField(default='INR', max_length=3)),
-                ('description', models.CharField(blank=True, max_length=255)),
-                ('image_url', models.URLField(max_length=1024)),
-                ('is_active', models.BooleanField(default=True)),
-                ('client', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='ecommerce_products', to='clients.client')),
-            ],
-            options={
-                'ordering': ['-created_at'],
-                'unique_together': {('client', 'code')},
-            },
-        ),
-        migrations.AddField(
-            model_name='ecommercecampaigncard',
-            name='product',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='chatbot.ecommerceproduct'),
         ),
         migrations.AlterUniqueTogether(
             name='ecommercecampaigncard',

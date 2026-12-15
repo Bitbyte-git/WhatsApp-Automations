@@ -1,22 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle, Package, Phone, Plus, Send, ShoppingBag } from 'lucide-react';
+import { AlertCircle, CheckCircle, Phone, Send, ShoppingBag } from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import type { Campaign, Contact, EffectiveRates, MessageTemplate, WhatsAppAccount } from '../../types';
-
-type Product = {
-  id: number;
-  name: string;
-  code: string;
-  price: string;
-  offer_percentage: string;
-  offer_price: string;
-  currency: string;
-  description: string;
-  image_url: string;
-  is_active: boolean;
-};
 
 type Inquiry = {
   id: number;
@@ -43,17 +30,22 @@ type Options = {
 };
 
 type Page<T> = { results: T[]; total_pages: number };
-type ProductForm = { name: string; code: string; price: string; offer_percentage: string; currency: string; description: string; is_active: boolean };
-const emptyProduct: ProductForm = { name: '', code: '', price: '', offer_percentage: '0', currency: 'INR', description: '', is_active: true };
+type CardDraft = {
+  product_name: string;eppa
+  product_code: string;
+  price: string;
+  offer_percentage: string;
+  currency: string;
+  image: File | null;
+};
+
+const emptyCard = (): CardDraft => ({
+  product_name: '', product_code: '', price: '', offer_percentage: '0', currency: 'INR', image: null,
+});
 const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none';
 const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#075E54] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50';
 
-function PriceDisplay({ currency, price, offerPercentage, offerPrice }: { currency: string; price: string; offerPercentage: string; offerPrice: string }) {
-  if (Number(offerPercentage) === 0) return <>{currency} {price}</>;
-  return <><s>{currency} {price}</s>{' '}<strong>{currency} {offerPrice}</strong>{' '}<span className="font-bold text-emerald-700">({Number(offerPercentage)}% OFF)</span></>;
-}
-
-function previewOfferPrice(price: string, percentage: string): string | null {
+function calculateOfferPrice(price: string, percentage: string): string | null {
   const toHundredths = (value: string) => {
     if (!/^\d+(\.\d{0,2})?$/.test(value)) return null;
     const [whole, fraction = ''] = value.split('.');
@@ -64,6 +56,27 @@ function previewOfferPrice(price: string, percentage: string): string | null {
   if (cents === null || basisPoints === null || cents > 999999999999n || basisPoints > 10000n) return null;
   const result = (cents * (10000n - basisPoints) + 5000n) / 10000n;
   return `${result / 100n}.${String(result % 100n).padStart(2, '0')}`;
+}
+
+function PriceDisplay({ currency, price, offerPercentage, offerPrice }: { currency: string; price: string; offerPercentage: string; offerPrice: string }) {
+  if (Number(offerPercentage) === 0) return <>{currency} {price}</>;
+  return <><s>{currency} {price}</s>{' '}<strong>{currency} {offerPrice}</strong>{' '}<span className="font-bold text-emerald-700">({Number(offerPercentage)}% OFF)</span></>;
+}
+
+function CardImagePreview({ image }: { image: File | null }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!image) {
+      setUrl('');
+      return;
+    }
+    const objectUrl = URL.createObjectURL(image);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [image]);
+  return url
+    ? <img src={url} alt="Product preview" className="h-28 w-full rounded-lg object-cover" />
+    : <div className="flex h-28 items-center justify-center rounded-lg bg-emerald-50 text-xs text-emerald-700">Product image preview</div>;
 }
 
 async function fetchPages<T>(endpoint: string): Promise<T[]> {
@@ -78,21 +91,16 @@ async function fetchPages<T>(endpoint: string): Promise<T[]> {
 
 export const EcommerceView: React.FC = () => {
   const { activeTenantId } = useAuth();
-  const [section, setSection] = useState<'products' | 'campaign' | 'requests'>('products');
-  const [products, setProducts] = useState<Product[]>([]);
+  const [section, setSection] = useState<'campaign' | 'requests'>('campaign');
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [options, setOptions] = useState<Options | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
-  const [editing, setEditing] = useState<Product | null>(null);
-  const [form, setForm] = useState<ProductForm>(emptyProduct);
-  const [image, setImage] = useState<File | null>(null);
-  const [fileKey, setFileKey] = useState(0);
   const [campaignName, setCampaignName] = useState('');
   const [accountId, setAccountId] = useState('');
   const [templateId, setTemplateId] = useState('');
-  const [selectedProducts, setSelectedProducts] = useState<number[]>([]);
+  const [cards, setCards] = useState<CardDraft[]>([]);
   const [selectedContacts, setSelectedContacts] = useState<number[]>([]);
   const [contactSearch, setContactSearch] = useState('');
   const [requestSearch, setRequestSearch] = useState('');
@@ -105,13 +113,11 @@ export const EcommerceView: React.FC = () => {
     const version = ++requestVersion.current;
     setLoading(true);
     try {
-      const [productData, inquiryData, optionData] = await Promise.all([
-        fetchPages<Product>('/chatbot/ecommerce/products/'),
+      const [inquiryData, optionData] = await Promise.all([
         fetchPages<Inquiry>('/chatbot/ecommerce/inquiries/'),
         api.get<Options>('/chatbot/ecommerce/options/'),
       ]);
       if (version !== requestVersion.current) return;
-      setProducts(productData);
       setInquiries(inquiryData);
       setOptions(optionData);
     } catch (error) {
@@ -124,15 +130,11 @@ export const EcommerceView: React.FC = () => {
   };
 
   useEffect(() => {
-    setProducts([]);
     setInquiries([]);
     setOptions(null);
-    setEditing(null);
-    setForm(emptyProduct);
-    setImage(null);
     setAccountId('');
     setTemplateId('');
-    setSelectedProducts([]);
+    setCards([]);
     setSelectedContacts([]);
     setBodyVariables({});
     setCampaignName('');
@@ -140,48 +142,6 @@ export const EcommerceView: React.FC = () => {
     void loadData();
     return () => { requestVersion.current += 1; };
   }, [activeTenantId]);
-
-  const resetProduct = () => {
-    setEditing(null);
-    setForm(emptyProduct);
-    setImage(null);
-    setFileKey((value) => value + 1);
-  };
-
-  const saveProduct = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!editing && !image) {
-      setNotice({ type: 'error', text: 'Select a JPEG or PNG product image.' });
-      return;
-    }
-    setBusy(true);
-    setNotice(null);
-    try {
-      const data = new FormData();
-      Object.entries(form).forEach(([key, value]) => data.append(key, String(value)));
-      if (image) data.append('image', image);
-      if (editing) await api.patch<Product>(`/chatbot/ecommerce/products/${editing.id}/`, data);
-      else await api.post<Product>('/chatbot/ecommerce/products/', data);
-      resetProduct();
-      setNotice({ type: 'success', text: 'Product saved successfully.' });
-      await loadData();
-    } catch (error) {
-      setNotice({ type: 'error', text: error instanceof Error ? error.message : 'Could not save product.' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const editProduct = (product: Product) => {
-    setEditing(product);
-    setForm({
-      name: product.name, code: product.code, price: product.price, offer_percentage: product.offer_percentage, currency: product.currency,
-      description: product.description, is_active: product.is_active,
-    });
-    setImage(null);
-    setFileKey((value) => value + 1);
-    setNotice(null);
-  };
 
   const updateInquiry = async (id: number, status: Inquiry['status']) => {
     setNotice(null);
@@ -201,25 +161,25 @@ export const EcommerceView: React.FC = () => {
   const visibleContacts = options?.contacts.filter((contact) =>
     `${contact.name || ''} ${contact.phone_number}`.toLowerCase().includes(contactSearch.toLowerCase())
   ) || [];
-  const selectedProductDetails = selectedProducts.map((id) => products.find((product) => product.id === id)).filter((product): product is Product => Boolean(product));
   const visibleInquiries = inquiries.filter((inquiry) =>
     (!requestStatus || inquiry.status === requestStatus) &&
     `${inquiry.customer_name} ${inquiry.phone_number} ${inquiry.product_name} ${inquiry.product_code}`.toLowerCase().includes(requestSearch.toLowerCase())
   );
   const rate = Number(options?.wallet.effective_rates.MARKETING || 0);
   const estimatedCost = (rate * selectedContacts.length).toFixed(2);
-  const previewPrice = previewOfferPrice(form.price, form.offer_percentage);
+  const cardsValid = cards.length === cardCount && cards.every((card) =>
+    card.product_name.trim() && card.product_code.trim() && card.price !== '' &&
+    calculateOfferPrice(card.price, card.offer_percentage) !== null &&
+    /^[A-Z]{3}$/.test(card.currency.trim().toUpperCase()) && card.image !== null
+  );
   const canSend = Boolean(
     campaignName.trim() && accountId && selectedTemplate && cardCount >= 2 &&
-    selectedProducts.length === cardCount && selectedProductDetails.length === cardCount &&
-    selectedProductDetails.every((product) => product.is_active) && selectedContacts.length &&
+    cardsValid && selectedContacts.length &&
     variableNumbers.every((number) => bodyVariables[String(number)]?.trim())
   );
 
-  const toggleProduct = (id: number) => {
-    setSelectedProducts((current) => current.includes(id)
-      ? current.filter((value) => value !== id)
-      : current.length < cardCount ? [...current, id] : current);
+  const updateCard = (index: number, values: Partial<CardDraft>) => {
+    setCards((current) => current.map((card, cardIndex) => cardIndex === index ? { ...card, ...values } : card));
   };
 
   const sendCampaign = async () => {
@@ -229,14 +189,20 @@ export const EcommerceView: React.FC = () => {
     setNotice(null);
     let campaignId: number | null = null;
     try {
-      const campaign = await api.post<Campaign>('/chatbot/ecommerce/campaigns/', {
+      const data = new FormData();
+      const { cards: _cards, ...campaignDetails } = {
         name: campaignName.trim(),
         account_id: Number(accountId),
         template_id: Number(templateId),
-        product_ids: selectedProducts,
+        cards: cards.map(({ image: _image, ...card }) => card),
         contact_ids: selectedContacts,
         body_variables: variableNumbers.map((number) => bodyVariables[String(number)].trim()),
+      };
+      data.append('campaign_data', JSON.stringify(campaignDetails));
+      cards.forEach((card, index) => {
+        if (card.image) data.append(`image_${index}`, card.image);
       });
+      const campaign = await api.post<Campaign>('/chatbot/ecommerce/campaigns/', data);
       campaignId = campaign.id;
       const result = await api.post<{ message: string; warning?: string; campaign: Campaign }>(`/campaigns/${campaign.id}/launch/`);
       setNotice({
@@ -244,8 +210,8 @@ export const EcommerceView: React.FC = () => {
         text: result.warning ? `${result.message} ${result.warning}` : result.message,
       });
       setCampaignName('');
-      setSelectedProducts([]);
       setSelectedContacts([]);
+      setCards(Array.from({ length: cardCount }, () => emptyCard()));
       await loadData();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not send campaign.';
@@ -261,7 +227,6 @@ export const EcommerceView: React.FC = () => {
   };
 
   const tabs = [
-    { id: 'products' as const, label: 'Products', icon: Package },
     { id: 'campaign' as const, label: 'Create Carousel', icon: Send },
     { id: 'requests' as const, label: 'Product Requests', icon: Phone },
   ];
@@ -271,7 +236,7 @@ export const EcommerceView: React.FC = () => {
       <div className="rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-emerald-50 p-3 text-[#075E54]"><ShoppingBag className="h-5 w-5" /></div>
-          <div><h1 className="text-xl font-black text-slate-900">E-commerce</h1><p className="text-sm text-slate-500">Showcase products and manage WhatsApp requests.</p></div>
+          <div><h1 className="text-xl font-black text-slate-900">E-commerce</h1><p className="text-sm text-slate-500">Send approved WhatsApp product carousels and manage customer requests.</p></div>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
           {tabs.map(({ id, label, icon: Icon }) => (
@@ -291,56 +256,47 @@ export const EcommerceView: React.FC = () => {
       )}
       {loading && <p className="text-sm text-slate-500">Loading E-commerce data...</p>}
 
-      {!loading && options && section === 'products' && (
-        <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
-          <form onSubmit={saveProduct} className="space-y-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900">{editing ? 'Edit product' : 'Add product'}</h2>
-            <label className="block text-xs font-bold text-slate-600">Product name<input className={`${inputClass} mt-1`} required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-            <label className="block text-xs font-bold text-slate-600">Product code<input className={`${inputClass} mt-1`} required maxLength={64} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block text-xs font-bold text-slate-600">Price<input className={`${inputClass} mt-1`} type="number" min="0" step="0.01" required value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
-              <label className="block text-xs font-bold text-slate-600">Currency<input className={`${inputClass} mt-1`} required maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} /></label>
-            </div>
-            <label className="block text-xs font-bold text-slate-600">Offer percentage<input className={`${inputClass} mt-1`} type="number" min="0" max="100" step="0.01" required value={form.offer_percentage} onChange={(e) => setForm({ ...form, offer_percentage: e.target.value })} /><span className="mt-1 block font-normal">Enter 5 for 5% off; enter 0 for no offer.</span></label>
-            {previewPrice !== null && <p className="text-sm text-slate-700">Price preview: <PriceDisplay currency={form.currency} price={form.price} offerPercentage={form.offer_percentage} offerPrice={previewPrice} /></p>}
-            <label className="block text-xs font-bold text-slate-600">Description<textarea className={`${inputClass} mt-1`} maxLength={255} rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
-            <label className="block text-xs font-bold text-slate-600">Product image {editing && '(optional replacement)'}<input key={fileKey} className="mt-2 block w-full text-sm text-slate-600" type="file" accept="image/jpeg,image/png" onChange={(e) => setImage(e.target.files?.[0] || null)} /><span className="mt-1 block font-normal">JPEG or PNG, up to 5 MB.</span></label>
-            <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Active product</label>
-            <div className="flex gap-2"><button className={buttonClass} disabled={busy}><Plus className="h-4 w-4" />{editing ? 'Save changes' : 'Add product'}</button>{editing && <button type="button" onClick={resetProduct} className="rounded-xl px-3 text-sm font-bold text-slate-600">Cancel</button>}</div>
-          </form>
-          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-            <h2 className="mb-4 text-base font-bold text-slate-900">Your products</h2>
-            {!products.length && <p className="text-sm text-slate-500">No products yet. Add your first product.</p>}
-            <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-              {products.map((product) => (
-                <div key={product.id} className="overflow-hidden rounded-xl border border-slate-200">
-                  <img src={product.image_url} alt={product.name} className="h-36 w-full object-cover" />
-                  <div className="space-y-1 p-3"><div className="flex justify-between gap-2"><strong className="text-sm text-slate-900">{product.name}</strong><span className="text-xs text-slate-500">{product.is_active ? 'Active' : 'Inactive'}</span></div>
-                    <p className="text-xs text-slate-500">{product.code} · <PriceDisplay currency={product.currency} price={product.price} offerPercentage={product.offer_percentage} offerPrice={product.offer_price} /></p>
-                    <p className="text-xs text-slate-600">{product.description}</p>
-                    <button type="button" onClick={() => editProduct(product)} className="pt-1 text-xs font-bold text-emerald-700">Edit product</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
       {!loading && options && section === 'campaign' && (
         <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
           <div className="space-y-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900">Create marketing carousel</h2>
-            <p className="text-xs text-slate-500">Use an approved carousel template with two quick-reply buttons. Select products in the order they should appear.</p>
+            <h2 className="text-base font-bold text-slate-900">Send with an approved carousel template</h2>
+            <p className="text-xs text-slate-500">Select the approved template, then enter product details for this campaign only. WhatsApp requires the exact card count used when the template was created.</p>
             <label className="block text-xs font-bold text-slate-600">Campaign name<input className={`${inputClass} mt-1`} maxLength={255} value={campaignName} onChange={(e) => setCampaignName(e.target.value)} /></label>
-            <label className="block text-xs font-bold text-slate-600">Connected WhatsApp account<select className={`${inputClass} mt-1`} value={accountId} onChange={(e) => { setAccountId(e.target.value); setTemplateId(''); setSelectedProducts([]); setBodyVariables({}); }}><option value="">Select account</option>{options.accounts.map((account) => <option key={account.id} value={account.id}>{account.business_name} — {account.phone_number}</option>)}</select></label>
-            <label className="block text-xs font-bold text-slate-600">Approved carousel template<select className={`${inputClass} mt-1`} value={templateId} onChange={(e) => { setTemplateId(e.target.value); setSelectedProducts([]); setBodyVariables({}); }}><option value="">Select template</option>{options.templates.filter((template) => String(template.whatsapp_account) === accountId).map((template) => <option key={template.id} value={template.id}>{template.name} ({template.carousel_cards?.length} cards)</option>)}</select></label>
-            {accountId && !options.templates.some((template) => String(template.whatsapp_account) === accountId) && <p className="text-xs text-amber-700">No compatible approved carousel template found. Create or sync one in Meta Templates.</p>}
-            {variableNumbers.map((number) => <label key={number} className="block text-xs font-bold text-slate-600">Message variable {'{{'}{number}{'}}'}<input className={`${inputClass} mt-1`} value={bodyVariables[String(number)] || ''} onChange={(e) => setBodyVariables({ ...bodyVariables, [number]: e.target.value })} /></label>)}
+            <label className="block text-xs font-bold text-slate-600">Connected WhatsApp account<select className={`${inputClass} mt-1`} value={accountId} onChange={(e) => { setAccountId(e.target.value); setTemplateId(''); setCards([]); setBodyVariables({}); }}><option value="">Select account</option>{options.accounts.map((account) => <option key={account.id} value={account.id}>{account.business_name} — {account.phone_number}</option>)}</select></label>
+            <label className="block text-xs font-bold text-slate-600">Approved Marketing carousel template<select className={`${inputClass} mt-1`} value={templateId} onChange={(e) => {
+              const nextTemplateId = e.target.value;
+              const nextTemplate = options.templates.find((template) => String(template.id) === nextTemplateId);
+              setTemplateId(nextTemplateId);
+              setCards(Array.from({ length: nextTemplate?.carousel_cards?.length || 0 }, () => emptyCard()));
+              setBodyVariables({});
+            }}><option value="">Select template</option>{options.templates.filter((template) => String(template.whatsapp_account) === accountId).map((template) => <option key={template.id} value={template.id}>{template.name} · {template.carousel_cards?.length} cards</option>)}</select></label>
+            {accountId && !options.templates.some((template) => String(template.whatsapp_account) === accountId) && <p className="text-xs text-amber-700">No compatible approved carousel template found. Create or sync an approved template first.</p>}
+
             {selectedTemplate && <>
-              <div><h3 className="text-sm font-bold text-slate-800">Choose {cardCount} products ({selectedProducts.length}/{cardCount})</h3><div className="mt-2 grid max-h-52 gap-2 overflow-auto sm:grid-cols-2">
-                {products.filter((product) => product.is_active).map((product) => <label key={product.id} className="flex items-center gap-2 rounded-xl border border-slate-200 p-2 text-sm"><input type="checkbox" checked={selectedProducts.includes(product.id)} onChange={() => toggleProduct(product.id)} /><img src={product.image_url} alt="" className="h-10 w-10 rounded-lg object-cover" /><span>{product.name}<span className="block text-xs text-slate-500"><PriceDisplay currency={product.currency} price={product.price} offerPercentage={product.offer_percentage} offerPrice={product.offer_price} /></span></span></label>)}
-              </div></div>
+              {variableNumbers.map((number) => <label key={number} className="block text-xs font-bold text-slate-600">Message variable {'{{'}{number}{'}}'}<input className={`${inputClass} mt-1`} value={bodyVariables[String(number)] || ''} onChange={(e) => setBodyVariables({ ...bodyVariables, [String(number)]: e.target.value })} /></label>)}
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-slate-800">Enter details for all {cardCount} template cards</h3>
+                {cards.map((card, index) => {
+                  const cardTemplate = selectedTemplate.carousel_cards?.[index];
+                  const offerPrice = calculateOfferPrice(card.price, card.offer_percentage);
+                  return (
+                    <fieldset key={`${templateId}-${index}`} className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-2">
+                      <legend className="px-1 text-sm font-bold text-slate-800">Card {index + 1} of {cardCount}</legend>
+                      <label className="text-xs font-bold text-slate-600">Product name<input className={`${inputClass} mt-1`} maxLength={120} value={card.product_name} onChange={(e) => updateCard(index, { product_name: e.target.value })} /></label>
+                      <label className="text-xs font-bold text-slate-600">Product code<input className={`${inputClass} mt-1`} maxLength={64} value={card.product_code} onChange={(e) => updateCard(index, { product_code: e.target.value })} /></label>
+                      <label className="text-xs font-bold text-slate-600">Price<input className={`${inputClass} mt-1`} type="number" min="0" max="9999999999.99" step="0.01" value={card.price} onChange={(e) => updateCard(index, { price: e.target.value })} /></label>
+                      <div className="grid grid-cols-[1fr_100px] gap-2">
+                        <label className="text-xs font-bold text-slate-600">Offer percent<input className={`${inputClass} mt-1`} type="number" min="0" max="100" step="0.01" value={card.offer_percentage} onChange={(e) => updateCard(index, { offer_percentage: e.target.value })} /></label>
+                        <label className="text-xs font-bold text-slate-600">Currency<input className={`${inputClass} mt-1`} maxLength={3} value={card.currency} onChange={(e) => updateCard(index, { currency: e.target.value.toUpperCase() })} /></label>
+                      </div>
+                      <label className="text-xs font-bold text-slate-600">Card image<input className="mt-2 block w-full text-sm font-normal text-slate-600" type="file" accept="image/jpeg,image/png" onChange={(e) => updateCard(index, { image: e.target.files?.[0] || null })} /><span className="mt-1 block font-normal">JPEG/PNG, up to 5 MB.</span></label>
+                      <div className="space-y-2"><CardImagePreview image={card.image} /><p className="text-xs font-normal text-slate-500">Buttons: {cardTemplate?.buttons?.[0]?.text || cardTemplate?.btn1 || 'Book Now'} · {cardTemplate?.buttons?.[1]?.text || cardTemplate?.btn2 || 'Request Call Back'}</p></div>
+                      {offerPrice !== null && <p className="text-sm text-slate-700 sm:col-span-2">Price preview: <PriceDisplay currency={card.currency} price={card.price} offerPercentage={card.offer_percentage} offerPrice={offerPrice} /></p>}
+                    </fieldset>
+                  );
+                })}
+              </div>
+
               <div><h3 className="text-sm font-bold text-slate-800">Opted-in contacts ({selectedContacts.length} selected)</h3><input className={`${inputClass} mt-2`} placeholder="Search name or phone" value={contactSearch} onChange={(e) => setContactSearch(e.target.value)} /><div className="mt-2 max-h-44 space-y-1 overflow-auto rounded-xl border border-slate-200 p-2">
                 {!visibleContacts.length && <p className="p-2 text-xs text-slate-500">No opted-in contacts found.</p>}
                 {visibleContacts.map((contact) => <label key={contact.id} className="flex items-center gap-2 rounded-lg p-2 text-sm hover:bg-slate-50"><input type="checkbox" checked={selectedContacts.includes(contact.id)} onChange={() => setSelectedContacts((current) => current.includes(contact.id) ? current.filter((id) => id !== contact.id) : [...current, contact.id])} /><span>{contact.name || 'Customer'} <span className="text-slate-500">· {contact.phone_number}</span></span></label>)}
@@ -351,14 +307,13 @@ export const EcommerceView: React.FC = () => {
           </div>
           <div className="h-fit rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">Carousel preview</h2>
-            <p className="mt-2 text-sm text-slate-600">{selectedTemplate?.body_text.replace(/\{\{(\d+)\}\}/g, (placeholder, number: string) => bodyVariables[number] || placeholder) || 'Select a template and products.'}</p>
-            <div className="mt-4 flex gap-3 overflow-x-auto pb-2">{selectedProductDetails.map((product, index) => {
-              const card = selectedTemplate?.carousel_cards?.[index];
-              const details = product.description ? `${product.name} - ${product.description}` : product.name;
-              const bodyParts = (card?.body || '{{1}} — {{2}}').split('{{1}}').join(details).split('{{2}}');
-              const firstButton = card?.btn1 || card?.buttons?.[0]?.text || 'Book Now';
-              const secondButton = card?.btn2 || card?.buttons?.[1]?.text || 'Request Call Back';
-              return <div key={product.id} className="w-48 shrink-0 overflow-hidden rounded-xl border border-slate-200"><img src={product.image_url} alt={product.name} className="h-28 w-full object-cover" /><div className="p-3 text-sm"><p>{bodyParts.map((part, partIndex) => <React.Fragment key={partIndex}>{partIndex > 0 && <PriceDisplay currency={product.currency} price={product.price} offerPercentage={product.offer_percentage} offerPrice={product.offer_price} />}{part}</React.Fragment>)}</p><p className="mt-3 border-t border-slate-100 pt-2 text-center text-xs font-bold text-emerald-700">{firstButton}</p><p className="pt-2 text-center text-xs font-bold text-emerald-700">{secondButton}</p></div></div>;
+            <p className="mt-2 text-sm text-slate-600">{selectedTemplate?.body_text.replace(/\{\{(\d+)\}\}/g, (placeholder, number: string) => bodyVariables[number] || placeholder) || 'Select an approved template.'}</p>
+            <div className="mt-4 flex gap-3 overflow-x-auto pb-2">{cards.map((card, index) => {
+              const cardTemplate = selectedTemplate?.carousel_cards?.[index];
+              const bodyParts = (cardTemplate?.body || '*{{1}}* is available now for {{2}}. Tap a button below to book or request a callback.')
+                .split('{{1}}').join(card.product_name || '{{1}}').split('{{2}}');
+              const offerPrice = calculateOfferPrice(card.price, card.offer_percentage);
+              return <div key={index} className="w-48 shrink-0 overflow-hidden rounded-xl border border-slate-200"><CardImagePreview image={card.image} /><div className="p-3 text-sm"><p>{bodyParts.map((part, partIndex) => <React.Fragment key={partIndex}>{partIndex > 0 && offerPrice !== null ? <PriceDisplay currency={card.currency} price={card.price} offerPercentage={card.offer_percentage} offerPrice={offerPrice} /> : null}{part}</React.Fragment>)}</p><p className="mt-3 border-t border-slate-100 pt-2 text-center text-xs font-bold text-emerald-700">{cardTemplate?.buttons?.[0]?.text || cardTemplate?.btn1 || 'Book Now'}</p><p className="pt-2 text-center text-xs font-bold text-emerald-700">{cardTemplate?.buttons?.[1]?.text || cardTemplate?.btn2 || 'Request Call Back'}</p></div></div>;
             })}</div>
             <p className="mt-2 text-xs text-slate-400">Preview is illustrative; WhatsApp rendering depends on the approved template.</p>
           </div>
@@ -375,7 +330,7 @@ export const EcommerceView: React.FC = () => {
       )}
 
       <Modal isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} title="Confirm carousel campaign">
-        <p className="text-sm text-slate-700">Send <strong>{campaignName}</strong> to <strong>{selectedContacts.length}</strong> opted-in contacts using {cardCount} product cards?</p>
+        <p className="text-sm text-slate-700">Send <strong>{campaignName}</strong> with all <strong>{cardCount}</strong> template cards to <strong>{selectedContacts.length}</strong> opted-in contacts?</p>
         <p className="mt-2 text-xs text-slate-500">Estimated marketing charges: ₹{estimatedCost}. Actual billing follows your account settings.</p>
         <div className="mt-5 flex justify-end gap-3"><button type="button" className="rounded-xl px-4 py-2 text-sm font-bold text-slate-600" onClick={() => setConfirmOpen(false)}>Cancel</button><button type="button" className={buttonClass} disabled={busy} onClick={() => void sendCampaign()}>Send campaign</button></div>
       </Modal>

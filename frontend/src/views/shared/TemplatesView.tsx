@@ -183,7 +183,7 @@ export const TemplatesView: React.FC = () => {
   const [wizardStep, setWizardStep] = useState<1 | 2>(1);
   const [templateSubType, setTemplateSubType] = useState<'DEFAULT' | 'CATALOGUE' | 'CAROUSEL' | 'LIMITED_TIME_OFFER' | 'CALL_PERMISSION' | 'OTP'>('DEFAULT');
   const [carouselCardCount, setCarouselCardCount] = useState<number>(2);
-  const [carouselCardBody, setCarouselCardBody] = useState<string>('{{1}} — Price: Rs. {{2}}');
+  const [carouselCardBody, setCarouselCardBody] = useState<string>('*{{1}}* is available now for {{2}}. Tap a button below to book or request a callback.');
   const [carouselBtn1, setCarouselBtn1] = useState<string>('Book Now');
   const [carouselBtn2, setCarouselBtn2] = useState<string>('Request Call Back');
   const [name, setName] = useState('');
@@ -486,7 +486,7 @@ export const TemplatesView: React.FC = () => {
 
       if (templateSubType === 'CAROUSEL') {
         payload.carousel_cards = Array.from({ length: Math.min(10, Math.max(2, carouselCardCount)) }, () => ({
-          body: carouselCardBody.trim() || '{{1}} — Price: Rs. {{2}}',
+          body: carouselCardBody.trim() || '*{{1}}* is available now for {{2}}. Tap a button below to book or request a callback.',
           btn1: carouselBtn1.trim() || 'Book Now',
           btn2: carouselBtn2.trim() || 'Request Call Back',
         }));
@@ -1339,7 +1339,7 @@ export const TemplatesView: React.FC = () => {
                               maxLength={160}
                               value={carouselCardBody}
                               onChange={(e) => setCarouselCardBody(e.target.value)}
-                              placeholder="{{1}} — Price: Rs. {{2}}"
+                              placeholder="*{{1}}* is available now for {{2}}. Tap a button below to book or request a callback."
                               className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-white text-xs"
                             />
                           </div>

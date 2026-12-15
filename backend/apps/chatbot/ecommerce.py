@@ -1,3 +1,4 @@
+import json
 import re
 import uuid
 import logging
@@ -13,7 +14,7 @@ from apps.billing.models import Wallet
 from apps.billing.serializers import WalletSerializer
 from apps.campaigns.models import Campaign, CampaignRecipient
 from apps.campaigns.serializers import CampaignSerializer
-from apps.chatbot.models import EcommerceCampaignCard, EcommerceInquiry, EcommerceProduct
+from apps.chatbot.models import EcommerceCampaignCard, EcommerceInquiry
 from apps.clients.models import Client
 from apps.inbox.models import Contact
 from apps.inbox.views import inbox_client_id
@@ -47,8 +48,8 @@ def workspace_for(request):
 def card_body(card):
     return str(card.get('body') or '')
 
-def product_description(name, description):
-    return MetaCloudAPIClient._sanitize_template_param(f'{name} - {description}' if description else name)
+def product_name_param(name):
+    return MetaCloudAPIClient._sanitize_template_param(name)
 
 
 def calculate_offer_price(price, percentage):
@@ -82,86 +83,6 @@ def compatible_cards(template):
         elif not card.get('btn1') or not card.get('btn2'):
             return False
     return True
-
-
-class EcommerceProductSerializer(serializers.ModelSerializer):
-    image = serializers.FileField(write_only=True, required=False)
-    offer_price = serializers.SerializerMethodField()
-
-    class Meta:
-        model = EcommerceProduct
-        fields = ['id', 'name', 'code', 'price', 'offer_percentage', 'offer_price', 'currency', 'description', 'image', 'image_url', 'is_active', 'created_at']
-        read_only_fields = ['id', 'image_url', 'created_at']
-
-    def get_offer_price(self, obj):
-        return str(calculate_offer_price(obj.price, obj.offer_percentage))
-
-    def validate_price(self, value):
-        if value < Decimal('0'):
-            raise serializers.ValidationError('Price cannot be negative.')
-        return value
-
-    def validate_currency(self, value):
-        value = value.strip().upper()
-        if not re.fullmatch(r'[A-Z]{3}', value):
-            raise serializers.ValidationError('Use a three-letter currency code.')
-        return value
-
-    def validate_image(self, image):
-        if image.size > 5 * 1024 * 1024:
-            raise serializers.ValidationError('Image must be 5 MB or smaller.')
-        header = image.read(8)
-        image.seek(0)
-        if not (header.startswith(b'\xff\xd8\xff') or header == b'\x89PNG\r\n\x1a\n'):
-            raise serializers.ValidationError('Upload a JPEG or PNG image.')
-        return image
-
-    def validate(self, attrs):
-        if not self.instance and not attrs.get('image'):
-            raise serializers.ValidationError({'image': 'A product image is required.'})
-        client = self.context['client']
-        code = attrs.get('code', getattr(self.instance, 'code', '')).strip()
-        if not code:
-            raise serializers.ValidationError({'code': 'Product code is required.'})
-        if EcommerceProduct.objects.filter(client=client, code=code).exclude(pk=getattr(self.instance, 'pk', None)).exists():
-            raise serializers.ValidationError({'code': 'This product code already exists in your workspace.'})
-        attrs['code'] = code
-        return attrs
-
-    def _save_image(self, validated_data):
-        image = validated_data.pop('image', None)
-        if image:
-            client = self.context['client']
-            result = _upload_to_cloudinary(image.read(), f'client_{client.id}_ecommerce', uuid.uuid4().hex)
-            if not result.get('success') or not str(result.get('secure_url', '')).startswith('https://'):
-                raise serializers.ValidationError({'image': result.get('error', 'Image upload failed.')})
-            validated_data['image_url'] = result['secure_url']
-
-    def create(self, validated_data):
-        self._save_image(validated_data)
-        return super().create(validated_data)
-
-    def update(self, instance, validated_data):
-        self._save_image(validated_data)
-        return super().update(instance, validated_data)
-
-
-class EcommerceProductViewSet(viewsets.ModelViewSet):
-    serializer_class = EcommerceProductSerializer
-    permission_classes = [permissions.IsAuthenticated]
-    parser_classes = [MultiPartParser, FormParser, JSONParser]
-    http_method_names = ['get', 'post', 'patch', 'head', 'options']
-
-    def get_queryset(self):
-        return EcommerceProduct.objects.filter(client=workspace_for(self.request))
-
-    def get_serializer_context(self):
-        context = super().get_serializer_context()
-        context['client'] = workspace_for(self.request)
-        return context
-
-    def perform_create(self, serializer):
-        serializer.save(client=workspace_for(self.request))
 
 
 class EcommerceInquirySerializer(serializers.ModelSerializer):
@@ -207,64 +128,101 @@ class EcommerceOptionsView(views.APIView):
         })
 
 
+class EcommerceCardInput(serializers.Serializer):
+    product_name = serializers.CharField(max_length=120)
+    product_code = serializers.CharField(max_length=64)
+    price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0'))
+    offer_percentage = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal('0'), max_value=Decimal('100'), default=Decimal('0'),
+    )
+    currency = serializers.CharField(max_length=3, default='INR')
+
+    def validate_currency(self, value):
+        value = value.strip().upper()
+        if not re.fullmatch(r'[A-Z]{3}', value):
+            raise serializers.ValidationError('Use a three-letter currency code.')
+        return value
+
+    def validate_product_code(self, value):
+        return value.strip()
+
+
 class EcommerceCampaignInput(serializers.Serializer):
     name = serializers.CharField(max_length=255)
     account_id = serializers.IntegerField(min_value=1)
     template_id = serializers.IntegerField(min_value=1)
-    product_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), min_length=2, max_length=10)
+    cards = serializers.ListField(child=EcommerceCardInput(), min_length=2, max_length=10)
     contact_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), min_length=1)
     body_variables = serializers.ListField(child=serializers.CharField(max_length=1024), required=False, default=list)
 
 
 class EcommerceCampaignCreateView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     @transaction.atomic
     def post(self, request):
         client = workspace_for(request)
-        serializer = EcommerceCampaignInput(data=request.data)
+        input_data = request.data
+        if (request.content_type or '').startswith('multipart/form-data'):
+            try:
+                input_data = json.loads(request.data.get('campaign_data', ''))
+            except (TypeError, ValueError) as exc:
+                raise ValidationError({'campaign_data': 'Campaign details are missing or invalid.'}) from exc
+        serializer = EcommerceCampaignInput(data=input_data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if len(set(data['product_ids'])) != len(data['product_ids']) or len(set(data['contact_ids'])) != len(data['contact_ids']):
-            raise ValidationError('Products and contacts must not contain duplicates.')
+        if len(set(data['contact_ids'])) != len(data['contact_ids']):
+            raise ValidationError('Contacts must not contain duplicates.')
         account = WhatsAppAccount.objects.filter(pk=data['account_id'], client=client, connection_status='CONNECTED').first()
         template = MessageTemplate.objects.filter(pk=data['template_id'], client=client, whatsapp_account=account, status='APPROVED').first() if account else None
         if not account or not template or not compatible_cards(template):
             raise ValidationError('Select a connected account and its approved compatible carousel template.')
-        if len(data['product_ids']) != len(template.carousel_cards):
-            raise ValidationError('Select the same number of products as the approved template cards.')
-        products = EcommerceProduct.objects.filter(client=client, is_active=True, id__in=data['product_ids']).in_bulk()
-        if len(products) != len(data['product_ids']):
-            raise ValidationError('One or more products are unavailable in this workspace.')
+        if len(data['cards']) != len(template.carousel_cards):
+            raise ValidationError(f'Enter exactly {len(template.carousel_cards)} product cards to match the approved template.')
         contacts = list(Contact.objects.filter(client=client, status='OPTED_IN', id__in=data['contact_ids']))
         if len(contacts) != len(data['contact_ids']):
             raise ValidationError('One or more contacts are unavailable or have opted out.')
         body_vars = sorted(set(re.findall(r'\{\{(\d+)\}\}', template.body_text)), key=int)
         if body_vars != [str(i + 1) for i in range(len(body_vars))] or len(body_vars) != len(data['body_variables']):
             raise ValidationError('Provide a value for every template message variable.')
-        for index, product_id in enumerate(data['product_ids']):
-            product = products[product_id]
-            offer_price = calculate_offer_price(product.price, product.offer_percentage)
-            body = card_body(template.carousel_cards[index]).replace('{{1}}', product_description(product.name, product.description)).replace(
-                '{{2}}', price_text(product.currency, product.price, product.offer_percentage, offer_price),
+        uploaded_cards = []
+        for index, card in enumerate(data['cards']):
+            offer_price = calculate_offer_price(card['price'], card['offer_percentage'])
+            body = card_body(template.carousel_cards[index]).replace(
+                '{{1}}', product_name_param(card['product_name']),
+            ).replace(
+                '{{2}}', price_text(card['currency'], card['price'], card['offer_percentage'], offer_price),
             )
             if len(body) > 160:
-                raise ValidationError(f'Product {product.code} exceeds the carousel card text limit.')
+                raise ValidationError(f'Product {card["product_code"]} exceeds the carousel card text limit.')
+            image = request.FILES.get(f'image_{index}')
+            if not image:
+                raise ValidationError({f'image_{index}': f'Upload an image for card {index + 1}.'})
+            if image.size > 5 * 1024 * 1024:
+                raise ValidationError({f'image_{index}': 'Image must be 5 MB or smaller.'})
+            header = image.read(8)
+            image.seek(0)
+            if not (header.startswith(b'\xff\xd8\xff') or header == b'\x89PNG\r\n\x1a\n'):
+                raise ValidationError({f'image_{index}': 'Upload a JPEG or PNG image.'})
+            upload = _upload_to_cloudinary(image.read(), f'client_{client.id}_ecommerce', uuid.uuid4().hex)
+            image_url = str(upload.get('secure_url', ''))
+            if not upload.get('success') or not image_url.startswith('https://'):
+                raise ValidationError({f'image_{index}': upload.get('error', 'Product image upload failed.')})
+            uploaded_cards.append({**card, 'offer_price': offer_price, 'image_url': image_url})
         campaign = Campaign.objects.create(
             client=client, whatsapp_account=account, template=template, name=data['name'],
             total_recipients=len(contacts), template_params={'template_variables': data['body_variables']},
         )
         EcommerceCampaignCard.objects.bulk_create([
             EcommerceCampaignCard(
-                campaign=campaign, product=products[product_id], card_index=index,
-                product_name=products[product_id].name, product_code=products[product_id].code,
-                description=products[product_id].description,
-                price=products[product_id].price, offer_percentage=products[product_id].offer_percentage,
-                offer_price=calculate_offer_price(products[product_id].price, products[product_id].offer_percentage),
-                currency=products[product_id].currency,
-                image_url=products[product_id].image_url,
+                campaign=campaign, card_index=index,
+                product_name=card['product_name'], product_code=card['product_code'],
+                price=card['price'],
+                offer_percentage=card['offer_percentage'], offer_price=card['offer_price'],
+                currency=card['currency'], image_url=card['image_url'],
             )
-            for index, product_id in enumerate(data['product_ids'])
+            for index, card in enumerate(uploaded_cards)
         ])
         CampaignRecipient.objects.bulk_create([CampaignRecipient(campaign=campaign, contact=contact) for contact in contacts])
         return Response(CampaignSerializer(campaign, context={'request': request}).data, status=status.HTTP_201_CREATED)
@@ -283,7 +241,7 @@ def carousel_components(campaign, media_ids):
             'components': [
                 {'type': 'header', 'parameters': [{'type': 'image', 'image': {'id': media_ids[index]}}]},
                 {'type': 'body', 'parameters': [
-                    {'type': 'text', 'text': product_description(card.product_name, card.description)},
+                    {'type': 'text', 'text': product_name_param(card.product_name)},
                     {'type': 'text', 'text': price_text(card.currency, card.price, card.offer_percentage, card.offer_price)},
                 ]},
                 *[
