@@ -4,6 +4,7 @@ from rest_framework import status
 from apps.authentication.models import User
 from apps.clients.models import Client
 from apps.whatsapp.models import WhatsAppAccount
+from apps.templates_manager.models import MessageTemplate
 from apps.inbox.models import Contact, Conversation, Message
 from apps.billing.models import Wallet
 from apps.billing.models import UsageRecord
@@ -158,3 +159,176 @@ class UsageBreakdownTests(TestCase):
         response = self.api.get('/api/analytics/usage/', {'range': 'all', 'client_id': 999999})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(sum(response.data['categories'].values()), 0)
+
+
+class TemplateWorkspaceIsolationTests(TestCase):
+    def setUp(self):
+        self.api = APIClient()
+        self.admin_client = Client.objects.create(
+            name='Bit Byte Technologies',
+            company_email='platform@example.com',
+        )
+        self.tenant_a = Client.objects.create(name='Tenant A', company_email='a@example.com')
+        self.tenant_b = Client.objects.create(name='Tenant B', company_email='b@example.com')
+        self.admin = User.objects.create_superuser(
+            email='platform-admin@example.com',
+            password='testpass',
+            full_name='Platform Admin',
+            client=self.tenant_a,
+        )
+        self.client_a_user = User.objects.create_user(
+            email='tenant-a@example.com',
+            password='testpass',
+            full_name='Tenant A User',
+            role='CLIENT_ADMIN',
+            client=self.tenant_a,
+        )
+        self.admin_template = MessageTemplate.objects.create(
+            client=self.admin_client,
+            name='admin_template',
+            category='MARKETING',
+            body_text='Admin template',
+        )
+        self.tenant_a_template = MessageTemplate.objects.create(
+            client=self.tenant_a,
+            name='tenant_a_template',
+            category='MARKETING',
+            body_text='Tenant A template',
+        )
+        self.tenant_b_template = MessageTemplate.objects.create(
+            client=self.tenant_b,
+            name='tenant_b_template',
+            category='MARKETING',
+            body_text='Tenant B template',
+        )
+
+    def test_admin_default_template_list_uses_platform_workspace(self):
+        self.api.force_authenticate(self.admin)
+        response = self.api.get('/api/templates/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        names = {template['name'] for template in response.data['results']}
+        self.assertEqual(names, {self.admin_template.name})
+
+    def test_client_template_list_cannot_include_other_workspaces(self):
+        self.api.force_authenticate(self.client_a_user)
+        response = self.api.get('/api/templates/', {'client_id': self.tenant_b.pk})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        names = {template['name'] for template in response.data['results']}
+        self.assertEqual(names, {self.tenant_a_template.name})
+
+    def test_admin_cannot_create_template_in_a_client_workspace(self):
+        tenant_account = WhatsAppAccount.objects.create(
+            client=self.tenant_a,
+            business_name='Tenant A',
+            waba_id='tenant-a-waba',
+            phone_number='+919111111111',
+            phone_number_id='tenant-a-phone-id',
+        )
+        self.api.force_authenticate(self.admin)
+        response = self.api.post('/api/templates/', {
+            'name': 'admin_created_for_tenant',
+            'category': 'MARKETING',
+            'language': 'en_US',
+            'body_text': 'Template body',
+            'client': self.tenant_a.pk,
+            'whatsapp_account': tenant_account.pk,
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(MessageTemplate.objects.filter(name='admin_created_for_tenant').exists())
+
+    def test_admin_sync_without_account_uses_platform_workspace(self):
+        WhatsAppAccount.objects.create(
+            client=self.admin_client,
+            business_name='Bit Byte',
+            waba_id='platform-waba',
+            phone_number='+919944495366',
+            phone_number_id='platform-phone-id',
+            connection_status='CONNECTED',
+        )
+        WhatsAppAccount.objects.create(
+            client=self.tenant_a,
+            business_name='Tenant A',
+            waba_id='tenant-a-waba',
+            phone_number='+919111111111',
+            phone_number_id='tenant-a-phone-id',
+            connection_status='CONNECTED',
+        )
+        self.api.force_authenticate(self.admin)
+        with patch('apps.templates_manager.views.MetaCloudAPIClient') as meta_client:
+            meta_client.return_value.is_configured = True
+            meta_client.return_value.fetch_templates.return_value = {
+                'success': True,
+                'templates': [{
+                    'id': 'platform-template-id',
+                    'name': 'synced_platform_template',
+                    'category': 'MARKETING',
+                    'language': 'en_US',
+                    'status': 'APPROVED',
+                    'components': [{'type': 'BODY', 'text': 'Platform template'}],
+                }],
+            }
+            response = self.api.post('/api/templates/sync_from_meta/', {}, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(MessageTemplate.objects.filter(
+            client=self.admin_client,
+            name='synced_platform_template',
+        ).exists())
+        self.assertFalse(MessageTemplate.objects.filter(
+            client=self.tenant_a,
+            name='synced_platform_template',
+        ).exists())
+
+
+class EcommerceOptionsTests(TestCase):
+    def setUp(self):
+        self.api = APIClient()
+        self.tenant = Client.objects.create(name='Carousel Tenant', company_email='carousel@example.com')
+        self.user = User.objects.create_user(
+            email='carousel@example.com',
+            password='testpass',
+            full_name='Carousel User',
+            role='CLIENT_ADMIN',
+            client=self.tenant,
+        )
+        self.connected_account = WhatsAppAccount.objects.create(
+            client=self.tenant,
+            business_name='Connected WABA',
+            waba_id='connected-waba',
+            phone_number='+919111111111',
+            phone_number_id='connected-phone-id',
+            connection_status='CONNECTED',
+        )
+        self.disconnected_account = WhatsAppAccount.objects.create(
+            client=self.tenant,
+            business_name='Disconnected WABA',
+            waba_id='disconnected-waba',
+            phone_number='+919222222222',
+            phone_number_id='disconnected-phone-id',
+            connection_status='DISCONNECTED',
+        )
+        self.carousel_template = MessageTemplate.objects.create(
+            client=self.tenant,
+            whatsapp_account=self.connected_account,
+            name='ten_product_carousel',
+            category='MARKETING',
+            status='APPROVED',
+            body_text='Discover these products',
+            carousel_cards=[
+                {'body': '*{{1}}* is now {{2}}. Browse our products and offers today.', 'btn1': 'Book', 'btn2': 'Call'},
+                {'body': '*{{1}}* is now {{2}}. Browse our products and offers today.', 'btn1': 'Book', 'btn2': 'Call'},
+            ],
+        )
+
+    def test_options_show_workspace_accounts_and_compatible_approved_carousels(self):
+        self.api.force_authenticate(self.user)
+        response = self.api.get('/api/chatbot/ecommerce/options/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        account_ids = {account['id'] for account in response.data['accounts']}
+        template_ids = {template['id'] for template in response.data['templates']}
+        self.assertEqual(account_ids, {self.connected_account.id, self.disconnected_account.id})
+        self.assertEqual(template_ids, {self.carousel_template.id})

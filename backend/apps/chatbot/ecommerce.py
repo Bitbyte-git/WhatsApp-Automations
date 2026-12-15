@@ -115,7 +115,7 @@ class EcommerceOptionsView(views.APIView):
 
     def get(self, request):
         client = workspace_for(request)
-        accounts = WhatsAppAccount.objects.filter(client=client, connection_status='CONNECTED')
+        accounts = WhatsAppAccount.objects.filter(client=client)
         templates = MessageTemplate.objects.filter(client=client, status='APPROVED', category='MARKETING')
         templates = [template for template in templates if compatible_cards(template)]
         contacts = Contact.objects.filter(client=client, status='OPTED_IN').values('id', 'name', 'phone_number')

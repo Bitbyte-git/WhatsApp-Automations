@@ -151,6 +151,7 @@ const SuccessModal: React.FC<SuccessModalProps> = ({
 
 export const TemplatesView: React.FC = () => {
   const { user, activeTenantId } = useAuth();
+  const templateTenantId = user?.role === 'SUPERADMIN' || !user ? null : activeTenantId;
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -208,14 +209,14 @@ export const TemplatesView: React.FC = () => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (activeTenantId) params.append('client_id', activeTenantId);
+      if (templateTenantId) params.append('client_id', templateTenantId);
       if (search) params.append('search', search);
       if (categoryFilter) params.append('category', categoryFilter);
 
       const [tmplRes, accRes, wallRes] = await Promise.all([
         api.getTemplates(params.toString()),
-        api.getWhatsAppAccounts(activeTenantId ? `client_id=${activeTenantId}` : ''),
-        api.getWallet(activeTenantId ? `client_id=${activeTenantId}` : '').catch(() => null),
+        api.getWhatsAppAccounts(templateTenantId ? `client_id=${templateTenantId}` : ''),
+        api.getWallet(templateTenantId ? `client_id=${templateTenantId}` : '').catch(() => null),
       ]);
       if (wallRes && wallRes.balance !== undefined) {
         setWalletBalance(parseFloat(String(wallRes.balance)));
@@ -224,7 +225,7 @@ export const TemplatesView: React.FC = () => {
       const accList: any[] = accRes.results || [];
       setAccounts(accList);
       if (accList.length > 0) {
-        const preferred = !activeTenantId 
+        const preferred = !templateTenantId
           ? (accList.find((a: any) => a.phone_number?.includes('99444')) || accList[0])
           : accList[0];
         if (preferred) {
@@ -258,7 +259,7 @@ export const TemplatesView: React.FC = () => {
     };
     loadAndSync();
     return () => { cancelled = true; };
-  }, [activeTenantId, search, categoryFilter]);
+  }, [templateTenantId, search, categoryFilter]);
 
   // Automatically poll Meta every 15s while any template is PENDING so it flips to APPROVED automatically
   useEffect(() => {
@@ -302,7 +303,7 @@ export const TemplatesView: React.FC = () => {
         whatsapp_account_id: accountId || accounts[0]?.id,
       });
       const params = new URLSearchParams();
-      if (activeTenantId) params.append('client_id', activeTenantId);
+      if (templateTenantId) params.append('client_id', templateTenantId);
       const tmplRes = await api.getTemplates(params.toString());
       const updatedList: MessageTemplate[] = Array.isArray(tmplRes.data) ? tmplRes.data : [];
       setTemplates(updatedList);
@@ -479,10 +480,6 @@ export const TemplatesView: React.FC = () => {
         buttons,
         whatsapp_account: accountId ? parseInt(accountId) : accounts[0]?.id,
       };
-
-      if (user?.role === 'SUPERADMIN' && activeTenantId) {
-        payload.client = parseInt(activeTenantId);
-      }
 
       if (templateSubType === 'CAROUSEL') {
         payload.carousel_cards = Array.from({ length: Math.min(10, Math.max(2, carouselCardCount)) }, () => ({

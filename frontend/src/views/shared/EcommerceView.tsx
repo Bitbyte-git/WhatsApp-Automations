@@ -31,7 +31,7 @@ type Options = {
 
 type Page<T> = { results: T[]; total_pages: number };
 type CardDraft = {
-  product_name: string;eppa
+  product_name: string;
   product_code: string;
   price: string;
   offer_percentage: string;
@@ -262,7 +262,9 @@ export const EcommerceView: React.FC = () => {
             <h2 className="text-base font-bold text-slate-900">Send with an approved carousel template</h2>
             <p className="text-xs text-slate-500">Select the approved template, then enter product details for this campaign only. WhatsApp requires the exact card count used when the template was created.</p>
             <label className="block text-xs font-bold text-slate-600">Campaign name<input className={`${inputClass} mt-1`} maxLength={255} value={campaignName} onChange={(e) => setCampaignName(e.target.value)} /></label>
-            <label className="block text-xs font-bold text-slate-600">Connected WhatsApp account<select className={`${inputClass} mt-1`} value={accountId} onChange={(e) => { setAccountId(e.target.value); setTemplateId(''); setCards([]); setBodyVariables({}); }}><option value="">Select account</option>{options.accounts.map((account) => <option key={account.id} value={account.id}>{account.business_name} — {account.phone_number}</option>)}</select></label>
+            <label className="block text-xs font-bold text-slate-600">Connected WhatsApp account<select className={`${inputClass} mt-1`} value={accountId} onChange={(e) => { setAccountId(e.target.value); setTemplateId(''); setCards([]); setBodyVariables({}); }}><option value="">Select account</option>{options.accounts.map((account) => <option key={account.id} value={account.id} disabled={account.connection_status !== 'CONNECTED'}>{account.business_name} — {account.phone_number} · {account.connection_status}</option>)}</select></label>
+            {options.accounts.length === 0 && <p className="text-xs text-amber-700">No WhatsApp account is configured for this workspace. Connect an account before sending.</p>}
+            {options.accounts.length > 0 && !options.accounts.some((account) => account.connection_status === 'CONNECTED') && <p className="text-xs text-amber-700">The workspace has no connected WhatsApp account. Reconnect one before sending.</p>}
             <label className="block text-xs font-bold text-slate-600">Approved Marketing carousel template<select className={`${inputClass} mt-1`} value={templateId} onChange={(e) => {
               const nextTemplateId = e.target.value;
               const nextTemplate = options.templates.find((template) => String(template.id) === nextTemplateId);

@@ -13,11 +13,10 @@ def _get_admin_client(user=None):
     Returns the platform owner / Admin client dynamically without hardcoding.
     """
     from apps.clients.models import Client
-    if user and getattr(user, 'client', None):
-        return user.client
     return (
         Client.objects.filter(name__icontains='bit byte').first()
         or Client.objects.filter(id=3).first()
+        or (getattr(user, 'client', None) if user else None)
         or Client.objects.first()
     )
 
@@ -83,16 +82,21 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         account_id = request.data.get('whatsapp_account') or request.data.get('whatsapp_account_id')
 
         if user.is_superadmin:
-            client_id = request.data.get('client') or request.query_params.get('client_id')
-            if client_id:
-                target_client = Client.objects.filter(id=client_id).first()
-                account = (
-                    WhatsAppAccount.objects.filter(id=account_id, client_id=client_id).first()
-                    or WhatsAppAccount.objects.filter(client_id=client_id, connection_status='CONNECTED').first()
-                    or WhatsAppAccount.objects.filter(client_id=client_id).first()
+            target_client = _get_admin_client(user)
+            requested_client_id = request.data.get('client') or request.query_params.get('client_id')
+            if requested_client_id and str(requested_client_id) != str(target_client.pk if target_client else ''):
+                return Response(
+                    {'error': 'Admin templates must be created in the Admin workspace.'},
+                    status=status.HTTP_403_FORBIDDEN,
                 )
+            if account_id:
+                account = WhatsAppAccount.objects.filter(id=account_id, client=target_client).first()
+                if not account:
+                    return Response(
+                        {'error': 'Admin templates must use an Admin WhatsApp account.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
             else:
-                target_client = _get_admin_client(user)
                 account = (
                     WhatsAppAccount.objects.filter(client=target_client, connection_status='CONNECTED').first()
                     or WhatsAppAccount.objects.filter(client=target_client).first()
@@ -573,7 +577,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         if account_id:
             accounts = WhatsAppAccount.objects.all() if user.is_superadmin else WhatsAppAccount.objects.filter(client=user.client)
             account = accounts.filter(id=account_id).first()
-        elif user.client:
+        elif not user.is_superadmin and user.client:
             account = (
                 WhatsAppAccount.objects.filter(client=user.client, connection_status='CONNECTED').first()
                 or WhatsAppAccount.objects.filter(client=user.client).first()

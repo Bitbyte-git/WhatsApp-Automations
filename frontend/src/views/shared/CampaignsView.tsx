@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { api } from '../../services/api';
-import { Campaign, Contact, MessageTemplate } from '../../types';
+import { Campaign, Contact, MessageTemplate, WhatsAppAccount } from '../../types';
 import { Badge } from '../../components/Badge';
 import { Modal } from '../../components/Modal';
 import { useAuth } from '../../context/AuthContext';
@@ -46,6 +46,58 @@ const parseRecipientNumbers = (rawText: string): string[] => {
       return '';
     })
     .filter((num) => num.length === 10);
+};
+
+type CarouselCardDraft = {
+  product_name: string;
+  product_code: string;
+  price: string;
+  offer_percentage: string;
+  currency: string;
+  image: File | null;
+};
+
+type CarouselOptions = {
+  accounts: WhatsAppAccount[];
+  templates: MessageTemplate[];
+  contacts: Pick<Contact, 'id' | 'name' | 'phone_number'>[];
+  wallet: { balance: string; effective_rates: Record<string, string> };
+};
+
+const emptyCarouselCard = (): CarouselCardDraft => ({
+  product_name: '',
+  product_code: '',
+  price: '',
+  offer_percentage: '0',
+  currency: 'INR',
+  image: null,
+});
+
+const calculateCarouselOffer = (price: string, percentage: string): string | null => {
+  if (!/^\d+(\.\d{0,2})?$/.test(price) || !/^\d+(\.\d{0,2})?$/.test(percentage)) return null;
+  const [whole, fraction = ''] = price.split('.');
+  const [percentWhole, percentFraction = ''] = percentage.split('.');
+  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+  const basisPoints = BigInt(percentWhole) * 100n + BigInt(percentFraction.padEnd(2, '0'));
+  if (cents > 999999999999n || basisPoints > 10000n) return null;
+  const result = (cents * (10000n - basisPoints) + 5000n) / 10000n;
+  return `${result / 100n}.${String(result % 100n).padStart(2, '0')}`;
+};
+
+const CarouselImagePreview: React.FC<{ image: File | null }> = ({ image }) => {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!image) {
+      setUrl('');
+      return;
+    }
+    const objectUrl = URL.createObjectURL(image);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [image]);
+  return url
+    ? <img src={url} alt="Product preview" className="h-28 w-full rounded-lg object-cover" />
+    : <div className="flex h-28 items-center justify-center rounded-lg bg-emerald-50 text-xs text-emerald-700">Product image preview</div>;
 };
 
 interface CampaignsViewProps {
@@ -90,6 +142,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | string>('');
   const [templateVariables, setTemplateVariables] = useState<Record<string, string>>({});
+  const [carouselOptions, setCarouselOptions] = useState<CarouselOptions | null>(null);
+  const [carouselOptionsLoading, setCarouselOptionsLoading] = useState(false);
+  const [carouselOptionsError, setCarouselOptionsError] = useState('');
+  const [carouselCards, setCarouselCards] = useState<CarouselCardDraft[]>([]);
+  const [carouselContactIds, setCarouselContactIds] = useState<number[]>([]);
+  const [carouselContactSearch, setCarouselContactSearch] = useState('');
   const [headerMediaUrl, setHeaderMediaUrl] = useState<string>('');
   const [documentFileName, setDocumentFileName] = useState<string>('Document.pdf');
 
@@ -173,6 +231,40 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   const selectedTemplate = templates.find((t) => String(t.id) === String(selectedTemplateId));
   const variableMatches = selectedTemplate?.body_text ? selectedTemplate.body_text.match(/\{\{(\d+)\}\}/g) || [] : [];
   const uniqueVars = Array.from(new Set(variableMatches.map((v) => v.replace(/[\{\}]/g, ''))));
+  const carouselCardCount = selectedTemplate?.carousel_cards?.length || 0;
+  const isCarouselTemplate = serviceType === 'MARKETING' && carouselCardCount > 0;
+  const selectedCarouselAccount = carouselOptions?.accounts.find(
+    (account) => String(account.id) === String(selectedTemplate?.whatsapp_account)
+  );
+  const carouselTemplateReady = Boolean(
+    selectedCarouselAccount?.connection_status === 'CONNECTED' &&
+    carouselOptions?.templates.some((template) => template.id === selectedTemplate?.id)
+  );
+  const carouselCardsValid = carouselCards.length === carouselCardCount && carouselCards.every((card) => {
+    const offerPrice = calculateCarouselOffer(card.price, card.offer_percentage);
+    return Boolean(
+      card.product_name.trim() &&
+      card.product_code.trim() &&
+      card.price !== '' &&
+      offerPrice !== null &&
+      /^[A-Z]{3}$/.test(card.currency.trim().toUpperCase()) &&
+      card.image &&
+      ['image/jpeg', 'image/png'].includes(card.image.type) &&
+      card.image.size <= 5 * 1024 * 1024
+    );
+  });
+  const carouselMissingVars = uniqueVars.some((variable) => !templateVariables[variable]?.trim());
+  const canSendCarousel = Boolean(
+    isCarouselTemplate &&
+    carouselTemplateReady &&
+    campaignTitle.trim() &&
+    carouselCardsValid &&
+    carouselContactIds.length > 0 &&
+    !carouselMissingVars
+  );
+  const visibleCarouselContacts = carouselOptions?.contacts.filter((contact) =>
+    `${contact.name || ''} ${contact.phone_number}`.toLowerCase().includes(carouselContactSearch.toLowerCase())
+  ) || [];
 
   // Auto-sync selected template on category change
   useEffect(() => {
@@ -188,6 +280,32 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       setSelectedTemplateId('');
     }
   }, [serviceType, templates]);
+
+  useEffect(() => {
+    setCarouselCards(Array.from({ length: carouselCardCount }, () => emptyCarouselCard()));
+    setCarouselContactIds([]);
+    setCarouselContactSearch('');
+    setCarouselOptions(null);
+    setCarouselOptionsError('');
+    if (!isCarouselTemplate) return;
+
+    let cancelled = false;
+    setCarouselOptionsLoading(true);
+    api.get<CarouselOptions>('/chatbot/ecommerce/options/')
+      .then((data) => {
+        if (!cancelled) setCarouselOptions(data);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setCarouselOptionsError(error instanceof Error ? error.message : 'Could not load carousel sending options.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCarouselOptionsLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [activeTenantId, selectedTemplate?.id, isCarouselTemplate, carouselCardCount]);
 
   const handleAddButton = () => {
     if (newButtonText.trim() && buttons.length < 3) {
@@ -276,7 +394,80 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     XLSX.writeFile(wb, 'bitbyte_whatsapp_contacts_sample.xlsx');
   };
 
+  const handleCarouselDispatch = async () => {
+    if (!selectedTemplate || !selectedCarouselAccount || !carouselTemplateReady) {
+      setAlertError(carouselOptionsError || 'Connect the WhatsApp account linked to this approved carousel template.');
+      return;
+    }
+    if (!campaignTitle.trim()) {
+      setAlertError('Enter a campaign title before sending the carousel.');
+      return;
+    }
+    if (carouselCards.length !== carouselCardCount || !carouselCardsValid) {
+      setAlertError(`Complete all ${carouselCardCount} product cards. Each card needs a name, code, valid price/offer, and JPEG/PNG image up to 5 MB.`);
+      return;
+    }
+    if (!carouselContactIds.length) {
+      setAlertError('Select at least one opted-in contact for this carousel.');
+      return;
+    }
+    const missingVariable = uniqueVars.find((variable) => !templateVariables[variable]?.trim());
+    if (missingVariable) {
+      setAlertError(`Please fill in value for variable {{${missingVariable}}} before sending.`);
+      return;
+    }
+
+    setAlertError('');
+    setAlertSuccess('');
+    setSending(true);
+    let campaignId: number | null = null;
+    try {
+      const formData = new FormData();
+      formData.append('campaign_data', JSON.stringify({
+        name: campaignTitle.trim(),
+        account_id: selectedCarouselAccount.id,
+        template_id: selectedTemplate.id,
+        cards: carouselCards.map(({ image: _image, ...card }) => card),
+        contact_ids: carouselContactIds,
+        body_variables: uniqueVars.map((variable) => templateVariables[variable].trim()),
+      }));
+      carouselCards.forEach((card, index) => {
+        if (card.image) formData.append(`image_${index}`, card.image);
+      });
+
+      const campaign = await api.post<Campaign>('/chatbot/ecommerce/campaigns/', formData);
+      campaignId = campaign.id;
+      const result = await api.post<{
+        message: string;
+        warning?: string;
+        campaign: Campaign;
+      }>(`/campaigns/${campaign.id}/launch/`);
+
+      const resultText = result.warning ? `${result.message} ${result.warning}` : result.message;
+      if (result.campaign.failed_count > 0) setAlertError(resultText);
+      else setAlertSuccess(resultText);
+      window.dispatchEvent(new Event('bitbyte-wallet-updated'));
+      setCampaignTitle('');
+      setTemplateVariables({});
+      setCarouselCards(Array.from({ length: carouselCardCount }, () => emptyCarouselCard()));
+      setCarouselContactIds([]);
+      setCarouselContactSearch('');
+      await loadData();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not send carousel campaign.';
+      setAlertError(campaignId
+        ? `Campaign #${campaignId} was created, but launch did not finish: ${message}. Check campaign status before trying again.`
+        : message);
+    } finally {
+      setSending(false);
+    }
+  };
+
   const handleQuickDispatch = async () => {
+    if (isCarouselTemplate) {
+      await handleCarouselDispatch();
+      return;
+    }
     if (serviceType === 'SERVICE' && !message.trim()) {
       setAlertError('Please enter your customer service resolution message.');
       return;
@@ -734,7 +925,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                     ) : (
                       filteredTemplates.map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.name} (Approved · {t.language} · Header: {t.header_type})
+                          {t.name} (Approved · {t.language} · Header: {t.header_type}{t.carousel_cards?.length ? ` · ${t.carousel_cards.length}-card carousel` : ''})
                         </option>
                       ))
                     )}
@@ -806,6 +997,76 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                         </div>
                       ))}
                     </div>
+                  </div>
+                )}
+
+                {isCarouselTemplate && (
+                  <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#075E54]">Product carousel · {carouselCardCount} cards</h3>
+                      <p className="mt-1 text-xs text-slate-600">Same approved Marketing template. Enter exactly {carouselCardCount} products; each one becomes a card in this WhatsApp message.</p>
+                    </div>
+                    <label className="block text-xs font-bold text-slate-700">Campaign title
+                      <input className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm" maxLength={255} value={campaignTitle} onChange={(e) => setCampaignTitle(e.target.value)} placeholder="e.g. December product offers" />
+                    </label>
+
+                    {carouselOptionsLoading && <p className="text-xs text-slate-500">Loading connected account and opted-in contacts...</p>}
+                    {carouselOptionsError && <p role="alert" className="text-xs text-rose-700">{carouselOptionsError}</p>}
+                    {!carouselOptionsLoading && carouselOptions && !carouselOptions.accounts.some((account) => account.connection_status === 'CONNECTED') && (
+                      <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">No connected WhatsApp account found in this workspace. Reconnect the account before sending.</p>
+                    )}
+                    {!carouselOptionsLoading && carouselOptions && !selectedCarouselAccount && (
+                      <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">This template is not linked to a WhatsApp account in the current workspace. Sync or create it under the correct account.</p>
+                    )}
+                    {selectedCarouselAccount && (
+                      <p className="text-xs text-slate-600">
+                        Sending account: <strong>{selectedCarouselAccount.business_name}</strong> · {selectedCarouselAccount.phone_number}
+                        {selectedCarouselAccount.connection_status !== 'CONNECTED' && <span className="ml-1 font-bold text-rose-700">({selectedCarouselAccount.connection_status})</span>}
+                      </p>
+                    )}
+                    {selectedCarouselAccount && selectedCarouselAccount.connection_status !== 'CONNECTED' && (
+                      <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Reconnect the WhatsApp account linked to this template before sending.</p>
+                    )}
+                    {!carouselOptionsLoading && carouselOptions && !carouselTemplateReady && selectedCarouselAccount?.connection_status === 'CONNECTED' && (
+                      <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">This template's carousel card details are not synced or don't match the product-card format. Sync the template from Meta, then try again.</p>
+                    )}
+
+                    {carouselCards.map((card, index) => {
+                      const cardTemplate = selectedTemplate.carousel_cards?.[index];
+                      const offerPrice = calculateCarouselOffer(card.price, card.offer_percentage);
+                      const updateCard = (values: Partial<CarouselCardDraft>) => {
+                        setCarouselCards((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...values } : item));
+                      };
+                      return (
+                        <fieldset key={`${selectedTemplate.id}-${index}`} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
+                          <legend className="px-1 text-xs font-bold text-slate-800">Product {index + 1} of {carouselCardCount}</legend>
+                          <p className="text-xs text-slate-500 sm:col-span-2">{cardTemplate?.body || 'Approved carousel card'} · Buttons: {cardTemplate?.buttons?.map((button) => button.text).join(' / ') || `${cardTemplate?.btn1 || 'Book Now'} / ${cardTemplate?.btn2 || 'Request Call Back'}`}</p>
+                          <label className="text-xs font-bold text-slate-600">Product name
+                            <input className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" maxLength={120} value={card.product_name} onChange={(e) => updateCard({ product_name: e.target.value })} />
+                          </label>
+                          <label className="text-xs font-bold text-slate-600">Product code
+                            <input className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" maxLength={64} value={card.product_code} onChange={(e) => updateCard({ product_code: e.target.value })} />
+                          </label>
+                          <label className="text-xs font-bold text-slate-600">Price
+                            <input className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" type="number" min="0" step="0.01" value={card.price} onChange={(e) => updateCard({ price: e.target.value })} />
+                          </label>
+                          <div className="grid grid-cols-[1fr_90px] gap-2">
+                            <label className="text-xs font-bold text-slate-600">Offer percent
+                              <input className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" type="number" min="0" max="100" step="0.01" value={card.offer_percentage} onChange={(e) => updateCard({ offer_percentage: e.target.value })} />
+                            </label>
+                            <label className="text-xs font-bold text-slate-600">Currency
+                              <input className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm uppercase" maxLength={3} value={card.currency} onChange={(e) => updateCard({ currency: e.target.value.toUpperCase() })} />
+                            </label>
+                          </div>
+                          <label className="text-xs font-bold text-slate-600">Product image
+                            <input className="mt-1 block w-full text-xs font-normal" type="file" accept="image/jpeg,image/png" onChange={(e) => updateCard({ image: e.target.files?.[0] || null })} />
+                            <span className="mt-1 block font-normal">JPEG/PNG, maximum 5 MB.</span>
+                          </label>
+                          <CarouselImagePreview image={card.image} />
+                          {offerPrice !== null && <p className="text-xs text-slate-700 sm:col-span-2">Offer preview: <s>{card.currency} {card.price}</s> → <strong>{card.currency} {offerPrice}</strong> ({card.offer_percentage}% OFF)</p>}
+                        </fieldset>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -1142,12 +1403,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             {/* Contacts Status Banner */}
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
               <div className="flex items-center space-x-2">
-                <span className={`w-2.5 h-2.5 rounded-full ${contacts.length > 0 ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                <span className="font-semibold text-slate-700">Connected Contacts:</span>
+                <span className={`w-2.5 h-2.5 rounded-full ${(isCarouselTemplate ? (carouselOptions?.contacts.length || 0) : contacts.length) > 0 ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                <span className="font-semibold text-slate-700">{isCarouselTemplate ? 'Opted-in Contacts:' : 'Connected Contacts:'}</span>
               </div>
-              <span className="font-black text-[#075E54] text-sm">{contacts.length} Real Contacts Available</span>
+              <span className="font-black text-[#075E54] text-sm">{isCarouselTemplate ? (carouselOptions?.contacts.length || 0) : contacts.length} Real Contacts Available</span>
             </div>
 
+            {!isCarouselTemplate && (
+              <>
             {/* 3 Delivery Choices */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button
@@ -1286,6 +1549,59 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                 />
               </div>
             )}
+              </>
+            )}
+
+            {isCarouselTemplate && (
+              <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-800">Choose opted-in recipients</h3>
+                    <p className="text-[11px] text-slate-500">Carousel sends only to contacts who opted in.</p>
+                  </div>
+                  <span className="text-xs font-bold text-[#075E54]">{carouselContactIds.length} selected</span>
+                </div>
+                <input
+                  type="search"
+                  value={carouselContactSearch}
+                  onChange={(e) => setCarouselContactSearch(e.target.value)}
+                  placeholder="Search opted-in contacts"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+                {visibleCarouselContacts.length > 0 && (
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={visibleCarouselContacts.every((contact) => carouselContactIds.includes(contact.id))}
+                      onChange={(e) => {
+                        const visibleIds = visibleCarouselContacts.map((contact) => contact.id);
+                        setCarouselContactIds((current) => e.target.checked
+                          ? Array.from(new Set([...current, ...visibleIds]))
+                          : current.filter((id) => !visibleIds.includes(id)));
+                      }}
+                    />
+                    Select all shown ({visibleCarouselContacts.length})
+                  </label>
+                )}
+                <div className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2">
+                  {carouselOptionsLoading && <p className="p-2 text-xs text-slate-500">Loading contacts...</p>}
+                  {!carouselOptionsLoading && visibleCarouselContacts.length === 0 && <p className="p-2 text-xs text-slate-500">No opted-in contacts found.</p>}
+                  {visibleCarouselContacts.map((contact) => (
+                    <label key={contact.id} className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-emerald-50">
+                      <input
+                        type="checkbox"
+                        checked={carouselContactIds.includes(contact.id)}
+                        onChange={() => setCarouselContactIds((current) => current.includes(contact.id)
+                          ? current.filter((id) => id !== contact.id)
+                          : [...current, contact.id])}
+                      />
+                      <span>{contact.name || 'Customer'} <span className="text-slate-500">· {contact.phone_number}</span></span>
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-600">Estimated marketing charge: <strong>₹{(Number(effectiveRates.MARKETING) * carouselContactIds.length).toFixed(2)}</strong> total ({carouselContactIds.length} recipients; one message per recipient).</p>
+              </div>
+            )}
           </div>
 
           {/* Launch Button */}
@@ -1293,7 +1609,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             <button
               type="button"
               onClick={handleQuickDispatch}
-              disabled={sending}
+              disabled={sending || (isCarouselTemplate && !canSendCarousel)}
               className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-[#075E54] to-[#25D366] text-white font-extrabold text-sm shadow-md hover:opacity-95 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
             >
               {sending ? (
@@ -1305,7 +1621,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                 <>
                   <Send className="w-5 h-5" />
                   <span>
-                    {deliveryMode === 'SPECIFIC_NUMBERS'
+                  {isCarouselTemplate
+                    ? `Send ${carouselCardCount}-Card Carousel to ${carouselContactIds.length} Contacts`
+                    : deliveryMode === 'SPECIFIC_NUMBERS'
                       ? (() => {
                           const validNums = parseRecipientNumbers(directNumbers);
                           const count = validNums.length;
