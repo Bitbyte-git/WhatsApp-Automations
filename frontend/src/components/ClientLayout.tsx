@@ -103,6 +103,7 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
     { id: 'utility', label: 'Utility', icon: Package, badge: 'Orders' },
     { id: 'authentication', label: 'Authentication', icon: Key, badge: 'OTP' },
     { id: 'service', label: 'Service', icon: Headphones, badge: '24h' },
+    { id: 'ecommerce', label: 'E-commerce', icon: Package, badge: 'Products' },
     { id: 'chatbot', label: 'Chatbot', icon: Bot, badge: 'AI' },
   ];
 
@@ -127,13 +128,14 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
 
   const allNavItems = [...topNavItems, ...bottomNavItems];
 
-  const isServiceActive = ['marketing', 'campaigns', 'utility', 'authentication', 'service', 'chatbot'].includes(currentTab);
+  const isServiceActive = ['marketing', 'campaigns', 'utility', 'authentication', 'service', 'ecommerce', 'chatbot'].includes(currentTab);
 
   const getPageTitle = (tab: string) => {
     if (tab === 'marketing' || tab === 'campaigns') return 'Marketing Broadcast Studio';
     if (tab === 'utility') return 'Utility Notifications';
     if (tab === 'authentication') return 'Authentication / OTP';
     if (tab === 'service') return 'Customer Service';
+    if (tab === 'ecommerce') return 'E-commerce';
     if (tab === 'chatbot') return 'AI Autonomous Chatbot';
     const found = allNavItems.find((n) => n.id === tab);
     return found ? found.label : 'Client Portal';

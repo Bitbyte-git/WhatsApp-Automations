@@ -27,6 +27,41 @@ class MetaCloudAPIClient:
             'Content-Type': 'application/json',
         }
 
+    def upload_carousel_image(self, image_url):
+        if not self.is_configured or not self.phone_number_id:
+            return {'success': False, 'error': 'WhatsApp account is not configured.'}
+        try:
+            with requests.get(image_url, stream=True, timeout=30) as response:
+                response.raise_for_status()
+                chunks = []
+                size = 0
+                for chunk in response.iter_content(chunk_size=65536):
+                    size += len(chunk)
+                    if size > 5 * 1024 * 1024:
+                        return {'success': False, 'error': 'Product image exceeds 5 MB.'}
+                    chunks.append(chunk)
+            content = b''.join(chunks)
+            if content.startswith(b'\xff\xd8\xff'):
+                mime_type, filename = 'image/jpeg', 'product.jpg'
+            elif content.startswith(b'\x89PNG\r\n\x1a\n'):
+                mime_type, filename = 'image/png', 'product.png'
+            else:
+                return {'success': False, 'error': 'Product image must be JPEG or PNG.'}
+            response = requests.post(
+                f'{self.base_url}/{self.phone_number_id}/media',
+                headers={'Authorization': f'Bearer {self.access_token}'},
+                data={'messaging_product': 'whatsapp', 'type': mime_type},
+                files={'file': (filename, content, mime_type)},
+                timeout=30,
+            )
+            data = response.json()
+            if response.status_code in (200, 201) and data.get('id'):
+                return {'success': True, 'id': str(data['id'])}
+            return {'success': False, 'error': data.get('error', {}).get('message', 'Meta image upload failed.')}
+        except requests.exceptions.RequestException as exc:
+            logger.warning('Carousel image upload failed: %s', exc)
+            return {'success': False, 'error': 'Unable to upload product image to Meta.'}
+
     def send_text_message(self, to_phone_number, text_content):
         """
         Sends a standard text message to a WhatsApp user.
@@ -355,10 +390,11 @@ class MetaCloudAPIClient:
                     },
                 ]
                 cards_payload.append({'components': card_comps})
-            return [
-                {'type': 'BODY', 'text': (body_text or 'Explore our products:').strip()[:1024]},
-                {'type': 'CAROUSEL', 'cards': cards_payload},
-            ]
+            message_body = {'type': 'BODY', 'text': (body_text or 'Explore our products:').strip()[:1024]}
+            body_vars = sorted(set(re.findall(r'\{\{(\d+)\}\}', message_body['text'])), key=int)
+            if body_vars:
+                message_body['example'] = {'body_text': [[f'Sample {v}' for v in body_vars]]}
+            return [message_body, {'type': 'CAROUSEL', 'cards': cards_payload}]
 
         if category.upper() == 'AUTHENTICATION':
             return [
@@ -450,6 +486,11 @@ class MetaCloudAPIClient:
             header_type=header_type,
             carousel_cards=carousel_cards,
         )
+        if carousel_cards and any(
+            not card['components'][0].get('example')
+            for card in components[1]['cards']
+        ):
+            return {'success': False, 'error': 'Could not upload the sample image required for carousel template review.'}
 
         # Sanitize template name: lowercase, letters/numbers/underscores only
         safe_name = re.sub(r'[^a-z0-9_]', '_', name.strip().lower())
@@ -479,7 +520,7 @@ class MetaCloudAPIClient:
         except requests.exceptions.RequestException as e:
             return {'success': False, 'error': str(e)}
 
-    def edit_template(self, meta_template_id, category, body_text, header_text='', footer_text='', buttons=None, header_type='NONE'):
+    def edit_template(self, meta_template_id, category, body_text, header_text='', footer_text='', buttons=None, header_type='NONE', carousel_cards=None):
         """
         Updates an existing WhatsApp template on Meta Graph API (resubmits for review).
         """

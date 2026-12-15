@@ -12,10 +12,10 @@ class MessageTemplateSerializer(serializers.ModelSerializer):
             'id', 'client', 'client_name', 'whatsapp_account',
             'whatsapp_account_name', 'name', 'category', 'language',
             'status', 'header_type', 'header_text', 'body_text',
-            'footer_text', 'buttons', 'meta_template_id',
+            'footer_text', 'buttons', 'carousel_cards', 'meta_template_id',
             'rejection_reason', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'client', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'client', 'carousel_cards', 'created_at', 'updated_at']
 
     def validate_name(self, value):
         cleaned = value.strip().lower()

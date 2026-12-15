@@ -24,6 +24,7 @@ import {
   Layers,
   History,
   Key,
+  Package,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
@@ -99,7 +100,7 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
       : [];
 
   // Services Dropdown Toggle
-  const isServiceActive = ['marketing', 'utility', 'authentication', 'service', 'campaigns', 'chatbot'].includes(currentTab);
+  const isServiceActive = ['marketing', 'utility', 'authentication', 'service', 'ecommerce', 'campaigns', 'chatbot'].includes(currentTab);
   const [servicesOpen, setServicesOpen] = useState(true);
 
   useEffect(() => {
@@ -286,6 +287,21 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
                   <span>Service</span>
                 </button>
 
+                <button
+                  onClick={() => {
+                    setCurrentTab('ecommerce');
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                    currentTab === 'ecommerce'
+                      ? 'bg-[#075E54] text-white shadow-2xs'
+                      : 'text-gray-600 hover:bg-emerald-50 hover:text-[#075E54]'
+                  }`}
+                >
+                  <Package className={`w-3.5 h-3.5 mr-2.5 ${currentTab === 'ecommerce' ? 'text-[#25D366]' : 'text-gray-400'}`} />
+                  <span>E-commerce</span>
+                </button>
+
                 {/* 4. Chatbot */}
                 <button
                   onClick={() => {
@@ -466,6 +482,13 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, setCurrentTab, child
                 >
                   <Bot className="w-4 h-4 mr-3" />
                   <span>Chatbot</span>
+                </button>
+                <button
+                  onClick={() => { setCurrentTab('ecommerce'); setMobileMenuOpen(false); }}
+                  className={`w-full flex items-center px-3 py-2 rounded-xl text-sm font-semibold ${currentTab === 'ecommerce' ? 'bg-[#075E54] text-white' : 'text-slate-700'}`}
+                >
+                  <Package className="w-4 h-4 mr-3" />
+                  <span>E-commerce</span>
                 </button>
                 <button
                   onClick={() => { setCurrentTab('delivery-logs'); setMobileMenuOpen(false); }}

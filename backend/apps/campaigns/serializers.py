@@ -45,6 +45,11 @@ class CampaignSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'whatsapp_account': 'Account must belong to the same workspace.'})
             if template.client_id != client.id:
                 raise serializers.ValidationError({'template': 'Template must belong to the same workspace.'})
+            if self.instance.ecommerce_cards.exists() and (
+                account != self.instance.whatsapp_account or template != self.instance.template
+                or 'template_params' in attrs
+            ):
+                raise serializers.ValidationError('E-commerce campaign account, template and parameters cannot be changed.')
         return attrs
 
 

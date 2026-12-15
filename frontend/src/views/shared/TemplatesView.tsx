@@ -1092,7 +1092,7 @@ export const TemplatesView: React.FC = () => {
                     <div>
                       <p className="font-mono font-bold text-xs">{name || 'your_template_name'} • {language}</p>
                       <p className="text-[10px] text-emerald-700">
-                        {category.charAt(0) + category.slice(1).toLowerCase()} • {templateSubType === 'DEFAULT' ? 'Default' : templateSubType === 'CATALOGUE' ? 'Catalogue' : templateSubType === 'CALL_PERMISSION' ? 'Calling permissions' : 'One-time passcode'}
+                        {category.charAt(0) + category.slice(1).toLowerCase()} • {templateSubType === 'DEFAULT' ? 'Default' : templateSubType === 'CAROUSEL' ? 'Carousel' : templateSubType === 'CATALOGUE' ? 'Catalogue' : templateSubType === 'CALL_PERMISSION' ? 'Calling permissions' : 'One-time passcode'}
                       </p>
                     </div>
                   </div>
@@ -1708,6 +1708,21 @@ export const TemplatesView: React.FC = () => {
                         ) : null}
                       </div>
                     </div>
+
+                    {category === 'MARKETING' && templateSubType === 'CAROUSEL' && (
+                      <div className="flex w-full shrink-0 gap-2 overflow-x-auto px-3 pb-2">
+                        {Array.from({ length: carouselCardCount }, (_, index) => (
+                          <div key={index} className="w-40 shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+                            <div className="flex h-20 items-center justify-center bg-emerald-50 text-emerald-700">
+                              <ImageIcon className="h-6 w-6" />
+                            </div>
+                            <div className="p-2 text-[10px] text-gray-700">{carouselCardBody || 'Product details'}</div>
+                            <div className="border-t border-gray-100 p-2 text-center text-[10px] font-bold text-emerald-700">{carouselBtn1 || 'Book Now'}</div>
+                            <div className="border-t border-gray-100 p-2 text-center text-[10px] font-bold text-emerald-700">{carouselBtn2 || 'Request Call Back'}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Simulated Bottom Chat Input Bar */}
                     <div className="p-2 bg-white/95 border-t border-gray-200 flex items-center gap-1.5 shrink-0">

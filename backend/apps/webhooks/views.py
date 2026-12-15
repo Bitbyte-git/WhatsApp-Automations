@@ -254,6 +254,13 @@ class MetaWhatsAppWebhookView(views.APIView):
 
                     # Resolve client from account or default
                     if not account:
+                        if str(msg_data.get('button', {}).get('payload') or '').startswith('EC:'):
+                            WebhookEvent.objects.create(
+                                event_id=event_id, event_type='ecommerce_button', payload=msg_data,
+                                status='FAILED', error_message='Incoming WhatsApp account not found.',
+                            )
+                            logger.warning('E-commerce response received for unknown WhatsApp account.')
+                            continue
                         account = WhatsAppAccount.objects.first()
 
                     if not account:
@@ -268,6 +275,23 @@ class MetaWhatsAppWebhookView(views.APIView):
                         continue
 
                     client = account.client
+
+                    ecommerce_handled = False
+                    if msg_type == 'BUTTON' and str(msg_data.get('button', {}).get('payload') or '').startswith('EC:'):
+                        if not app_secret:
+                            logger.error('Cannot process e-commerce responses without META_APP_SECRET.')
+                            return HttpResponse('Webhook signature verification is not configured', status=503)
+                        from rest_framework.exceptions import ValidationError
+                        from apps.chatbot.ecommerce import save_carousel_response
+                        try:
+                            ecommerce_handled = save_carousel_response(account, msg_data, sender_name)
+                        except ValidationError as exc:
+                            WebhookEvent.objects.create(
+                                event_id=event_id, event_type='ecommerce_button', whatsapp_account=account,
+                                payload=msg_data, status='FAILED', error_message=str(exc.detail),
+                            )
+                            logger.warning('E-commerce response could not be matched: %s', exc.detail)
+                            continue
 
                     # Create or update Contact
                     contact, _ = Contact.objects.get_or_create(
@@ -302,29 +326,34 @@ class MetaWhatsAppWebhookView(views.APIView):
                         list_reply = interactive.get('list_reply', {})
                         interactive_id = btn_reply.get('id', '') or list_reply.get('id', '')
                         content = btn_reply.get('title', '') or list_reply.get('title', '')
+                    elif msg_type == 'BUTTON':
+                        content = msg_data.get('button', {}).get('text', '')
+                        interactive_id = msg_data.get('button', {}).get('payload', '')
                     else:
                         content = f"[{msg_type} message]"
 
                     now = timezone.now()
-                    message = Message.objects.create(
-                        conversation=conv,
-                        client=client,
-                        whatsapp_account=account,
-                        contact=contact,
-                        wamid=msg_id,
-                        direction='INBOUND',
-                        message_type=msg_type if msg_type in dict(Message.TYPE_CHOICES) else 'TEXT',
-                        content=content,
-                        media_url=media_url,
-                        status='DELIVERED',
-                        delivered_at=now,
-                        raw_metadata=msg_data
-                    )
+                    message_data = {
+                        'conversation': conv, 'client': client, 'whatsapp_account': account, 'contact': contact,
+                        'direction': 'INBOUND',
+                        'message_type': msg_type if msg_type in dict(Message.TYPE_CHOICES) else 'TEXT',
+                        'content': content, 'media_url': media_url, 'status': 'DELIVERED',
+                        'delivered_at': now, 'raw_metadata': msg_data,
+                    }
+                    if ecommerce_handled:
+                        message, message_created = Message.objects.get_or_create(wamid=msg_id, defaults=message_data)
+                        if not message_created and (message.client_id != client.id or message.contact_id != contact.id):
+                            logger.error('E-commerce response message ID belongs to another workspace.')
+                            return HttpResponse('Conflicting message ID', status=400)
+                    else:
+                        message = Message.objects.create(wamid=msg_id, **message_data)
+                        message_created = True
 
-                    conv.unread_count += 1
-                    conv.last_message_at = now
-                    conv.last_message_preview = content[:200]
-                    conv.save(update_fields=['unread_count', 'last_message_at', 'last_message_preview'])
+                    if message_created:
+                        conv.unread_count += 1
+                        conv.last_message_at = now
+                        conv.last_message_preview = content[:200]
+                        conv.save(update_fields=['unread_count', 'last_message_at', 'last_message_preview'])
                     _cancel_inactivity_timer(conv.id)
 
                     WebhookEvent.objects.create(
@@ -335,6 +364,9 @@ class MetaWhatsAppWebhookView(views.APIView):
                         status='PROCESSED',
                         processed_at=now
                     )
+
+                    if ecommerce_handled:
+                        continue
 
                     # ── Dynamic Database-Driven Interactive Menu & Chatbot Flow ──
                     if content:

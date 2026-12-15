@@ -1,3 +1,4 @@
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from apps.core.models import TimeStampedModel
 
@@ -213,6 +214,63 @@ class ParcelLoad(TimeStampedModel):
 
     def __str__(self):
         return f"{self.load_code}: {self.from_city} -> {self.to_city} ({self.status})"
+
+
+class EcommerceProduct(TimeStampedModel):
+    client = models.ForeignKey('clients.Client', on_delete=models.CASCADE, related_name='ecommerce_products')
+    name = models.CharField(max_length=120)
+    code = models.CharField(max_length=64)
+    price = models.DecimalField(max_digits=12, decimal_places=2)
+    offer_percentage = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+    currency = models.CharField(max_length=3, default='INR')
+    description = models.CharField(max_length=255, blank=True)
+    image_url = models.URLField(max_length=1024)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        unique_together = [('client', 'code')]
+
+
+class EcommerceCampaignCard(models.Model):
+    campaign = models.ForeignKey('campaigns.Campaign', on_delete=models.CASCADE, related_name='ecommerce_cards')
+    product = models.ForeignKey(EcommerceProduct, on_delete=models.SET_NULL, null=True, blank=True)
+    card_index = models.PositiveSmallIntegerField()
+    product_name = models.CharField(max_length=120)
+    product_code = models.CharField(max_length=64)
+    description = models.CharField(max_length=255, blank=True)
+    price = models.DecimalField(max_digits=12, decimal_places=2)
+    offer_percentage = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+    offer_price = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    image_url = models.URLField(max_length=1024)
+
+    class Meta:
+        ordering = ['card_index']
+        unique_together = [('campaign', 'card_index')]
+
+
+class EcommerceInquiry(TimeStampedModel):
+    STATUS_CHOICES = [('NEW', 'New'), ('CONTACTED', 'Contacted'), ('CONFIRMED', 'Confirmed'), ('CLOSED', 'Closed')]
+    ACTION_CHOICES = [('BOOK', 'Book Now'), ('CALL', 'Request Call Back')]
+
+    client = models.ForeignKey('clients.Client', on_delete=models.CASCADE, related_name='ecommerce_inquiries')
+    card = models.ForeignKey(EcommerceCampaignCard, on_delete=models.PROTECT, related_name='inquiries')
+    customer_name = models.CharField(max_length=255, blank=True)
+    phone_number = models.CharField(max_length=50)
+    action = models.CharField(max_length=8, choices=ACTION_CHOICES)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='NEW')
+    notes = models.TextField(blank=True)
+    webhook_message_id = models.CharField(max_length=255, unique=True)
+
+    class Meta:
+        ordering = ['-created_at']
 
 
 class EmployeeAttendance(TimeStampedModel):

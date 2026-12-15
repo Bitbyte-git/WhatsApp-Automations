@@ -33,6 +33,14 @@ class CampaignViewSet(viewsets.ModelViewSet):
     search_fields = ['name', 'template__name']
     ordering_fields = ['name', 'created_at', 'status', 'scheduled_at']
 
+    def destroy(self, request, *args, **kwargs):
+        campaign = self.get_object()
+        if campaign.ecommerce_cards.exists() and (
+            campaign.status != 'DRAFT' or campaign.recipients.exclude(wamid='').exists()
+        ):
+            return Response({'error': 'Sent e-commerce campaigns must be kept to track customer responses.'}, status=status.HTTP_400_BAD_REQUEST)
+        return super().destroy(request, *args, **kwargs)
+
     def get_queryset(self):
         user = self.request.user
         qs = Campaign.objects.none()
@@ -112,6 +120,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
         Deducts real charges from client wallet.
         """
         campaign = self.get_object()
+        has_ecommerce_cards = campaign.ecommerce_cards.exists()
+        if has_ecommerce_cards:
+            from apps.chatbot.ecommerce import workspace_for
+            if workspace_for(request) != campaign.client:
+                return Response({'error': 'Select the campaign workspace first.'}, status=status.HTTP_403_FORBIDDEN)
+            if campaign.status not in ('DRAFT', 'SCHEDULED'):
+                return Response({'error': 'This e-commerce campaign has already been launched.'}, status=status.HTTP_400_BAD_REQUEST)
         if campaign.status in ['COMPLETED', 'IN_PROGRESS']:
             return Response({'error': f'Campaign is already {campaign.status}'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -143,6 +158,22 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 'error': f"Template '{campaign.template.name}' is currently {campaign.template.status}. Only Meta-approved templates can be broadcast in campaigns."
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        carousel = None
+        if has_ecommerce_cards:
+            from apps.chatbot.ecommerce import carousel_components
+            if account.connection_status != 'CONNECTED' or campaign.template.whatsapp_account_id != account.id:
+                return Response({'error': 'The template and connected account must match.'}, status=status.HTTP_400_BAD_REQUEST)
+            if campaign.recipients.exclude(contact__status='OPTED_IN').exists():
+                return Response({'error': 'A selected contact is no longer opted in. Create a new campaign.'}, status=status.HTTP_400_BAD_REQUEST)
+            if campaign.recipients.count() != campaign.total_recipients or not campaign.recipients.filter(status='PENDING').exists():
+                return Response({'error': 'Campaign recipients have changed. Create a new campaign.'}, status=status.HTTP_400_BAD_REQUEST)
+            carousel_components(campaign, ['pending'] * campaign.ecommerce_cards.count())
+            import re
+            variables = sorted(set(re.findall(r'\{\{(\d+)\}\}', campaign.template.body_text)), key=int)
+            values = campaign.template_params.get('template_variables', [])
+            if variables != [str(i + 1) for i in range(len(variables))] or len(values) != len(variables):
+                return Response({'error': 'Template message variables no longer match.'}, status=status.HTTP_400_BAD_REQUEST)
+
         # Calculate required wallet balance using client selling price (while keeping Meta cost internal)
         from apps.billing.services import get_rate_breakdown, require_positive_wallet, charge_client_usage
 
@@ -164,12 +195,27 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 'wallet_balance': str(wallet.balance if wallet else '0.00'),
             }, status=status.HTTP_402_PAYMENT_REQUIRED)
 
-        campaign.status = 'IN_PROGRESS'
-        campaign.save(update_fields=['status'])
+        if has_ecommerce_cards:
+            updated = Campaign.objects.filter(pk=campaign.pk, status__in=['DRAFT', 'SCHEDULED']).update(status='IN_PROGRESS')
+            if not updated:
+                return Response({'error': 'This campaign has already been launched.'}, status=status.HTTP_400_BAD_REQUEST)
+            campaign.status = 'IN_PROGRESS'
+            media_ids = []
+            for card in campaign.ecommerce_cards.all():
+                upload = meta_client.upload_carousel_image(card.image_url)
+                if not upload.get('success'):
+                    Campaign.objects.filter(pk=campaign.pk, status='IN_PROGRESS').update(status='DRAFT')
+                    return Response({'error': upload.get('error', 'Could not upload product image to Meta.')}, status=status.HTTP_400_BAD_REQUEST)
+                media_ids.append(upload['id'])
+            carousel = carousel_components(campaign, media_ids)
+        else:
+            campaign.status = 'IN_PROGRESS'
+            campaign.save(update_fields=['status'])
 
         recipients = campaign.recipients.filter(status='PENDING').select_related('contact')
         sent = 0
         failed = 0
+        missing_message_ids = 0
 
         for r in recipients:
             import re as _re
@@ -188,6 +234,8 @@ class CampaignViewSet(viewsets.ModelViewSet):
                     'type': 'body',
                     'parameters': [{'type': 'text', 'text': v} for v in exec_body_vals]
                 })
+            if carousel:
+                exec_components.append(carousel)
             res = meta_client.send_template_message(
                 to_phone_number=r.contact.phone_number,
                 template_name=tpl.name,
@@ -201,7 +249,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 r.status = 'SENT'
                 r.wamid = wamid or ''
                 r.processed_at = now
-                r.save(update_fields=['status', 'wamid', 'processed_at'])
+                update_fields = ['status', 'wamid', 'processed_at']
+                if has_ecommerce_cards and not wamid:
+                    missing_message_ids += 1
+                    r.error_message = 'Meta accepted the message without an ID; button replies cannot be matched.'
+                    update_fields.append('error_message')
+                    logger.error('E-commerce campaign %s recipient %s has no Meta message ID.', campaign.id, r.id)
+                r.save(update_fields=update_fields)
                 sent += 1
 
                 # Deduct client selling rate while tracking internal Meta cost & Bit Byte profit
@@ -225,10 +279,16 @@ class CampaignViewSet(viewsets.ModelViewSet):
         campaign.status = 'COMPLETED' if failed == 0 else ('FAILED' if sent == 0 else 'COMPLETED')
         campaign.save(update_fields=['sent_count', 'failed_count', 'status'])
 
-        return Response({
+        response_data = {
             'message': f"Campaign execution completed. {sent} sent, {failed} failed.",
             'campaign': CampaignSerializer(campaign).data
-        })
+        }
+        if missing_message_ids:
+            response_data['warning'] = (
+                f'{missing_message_ids} message(s) were accepted without a Meta message ID. '
+                'Button replies cannot be matched; do not resend without checking delivery.'
+            )
+        return Response(response_data)
 
     @action(detail=True, methods=['get'])
     def recipients(self, request, pk=None):

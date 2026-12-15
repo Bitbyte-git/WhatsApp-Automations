@@ -67,6 +67,31 @@ automatically. Rotate any credentials previously present in source code.
 
 ---
 
+## E-commerce carousel
+
+The E-commerce service lets each workspace add JPEG/PNG product images, prepare
+marketing carousel campaigns, and manage separate product requests. Create an
+approved carousel template for the selected WhatsApp account with two quick
+replies and card variables `{{1}}` (product name and description) and `{{2}}`
+(price). Sync existing templates to load their carousel structure. Select the
+same number of active products as the approved template has cards and choose
+opted-in contacts explicitly.
+
+Products may have a percentage offer between 0 and 100. The discounted price is
+rounded to two decimal places. Campaign cards preserve the original price,
+percentage, and offer price so later edits do not change previous campaigns.
+The carousel preview illustrates the original and discounted prices; verify
+WhatsApp's rendering of the price formatting with the approved template.
+
+Product images require the configured Cloudinary credentials. Incoming
+e-commerce button replies require `META_APP_SECRET` for webhook signature
+verification. A click creates a new request; it does not confirm an order.
+Requests are stored separately from lorry bookings. Carousel image upload,
+template approval, delivery, and webhook behavior must be verified with an
+approved template and a controlled WhatsApp account before production use.
+
+---
+
 ## Team inbox isolation
 
 The team inbox shows only the signed-in client's conversations. For a

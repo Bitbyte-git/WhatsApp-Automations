@@ -70,6 +70,12 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         validated = serializer.validated_data
+        carousel_cards = request.data.get('carousel_cards')
+        if carousel_cards is not None:
+            if validated['category'] != 'MARKETING' or not isinstance(carousel_cards, list) or not 2 <= len(carousel_cards) <= 10:
+                return Response({'error': 'Carousel templates require 2 to 10 marketing cards.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not all(isinstance(card, dict) for card in carousel_cards):
+                return Response({'error': 'Invalid carousel card.'}, status=status.HTTP_400_BAD_REQUEST)
 
         user = request.user
         account = None
@@ -162,6 +168,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             name=safe_name,
             client=target_client,
             whatsapp_account=account,
+            carousel_cards=carousel_cards or [],
             meta_template_id=meta_res.get('meta_template_id', ''),
             status=meta_res.get('status', 'PENDING'),
             category=meta_res.get('category', validated['category']),
@@ -192,6 +199,11 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         Meta does not allow renaming or changing category/language of an existing template.
         """
         instance = self.get_object()
+        if instance.carousel_cards:
+            return Response(
+                {'error': 'Carousel templates cannot be edited here. Create a new carousel template instead.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         account, meta_client = self._resolve_meta_client(instance)
         if not meta_client or not meta_client.is_configured:
             return Response(
@@ -624,9 +636,10 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
             header_type = 'NONE'
             footer_text = ''
             buttons = []
+            carousel_cards = []
 
             for comp in item.get('components', []):
-                ctype = comp.get('type')
+                ctype = str(comp.get('type', '')).upper()
                 if ctype == 'BODY':
                     body_text = comp.get('text', '')
                 elif ctype == 'HEADER':
@@ -636,6 +649,19 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                     footer_text = comp.get('text', '')
                 elif ctype == 'BUTTONS':
                     buttons = comp.get('buttons', [])
+                elif ctype == 'CAROUSEL':
+                    for card in comp.get('cards', []):
+                        card_body = ''
+                        card_buttons = []
+                        card_header_format = ''
+                        for card_component in card.get('components', []):
+                            if card_component.get('type', '').upper() == 'HEADER':
+                                card_header_format = card_component.get('format', '').upper()
+                            elif card_component.get('type', '').upper() == 'BODY':
+                                card_body = card_component.get('text', '')
+                            elif card_component.get('type', '').upper() == 'BUTTONS':
+                                card_buttons = card_component.get('buttons', [])
+                        carousel_cards.append({'body': card_body, 'buttons': card_buttons, 'header_format': card_header_format})
 
             # Check if this template already exists in our database
             existing = MessageTemplate.objects.filter(client=account.client, name=name, language=lang).first()
@@ -646,6 +672,8 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                 existing.status = meta_status
                 existing.category = category
                 existing.meta_template_id = template_id
+                if 'components' in item:
+                    existing.carousel_cards = carousel_cards
                 if body_text:
                     existing.body_text = body_text
                 if header_text:
@@ -674,6 +702,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                         header_type=header_type if header_type in dict(MessageTemplate.HEADER_CHOICES) else 'NONE',
                         header_text=header_text,
                         body_text=body_text or f"Template {name}",
+                        carousel_cards=carousel_cards,
                         footer_text=footer_text,
                         buttons=buttons
                     )

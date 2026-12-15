@@ -134,6 +134,7 @@ export interface MessageTemplate {
   body_text: string;
   footer_text?: string;
   buttons?: any[];
+  carousel_cards?: Array<{ body: string; btn1?: string; btn2?: string; buttons?: Array<{ type: string; text: string }> }>;
   meta_template_id?: string;
   rejection_reason?: string;
   created_at: string;

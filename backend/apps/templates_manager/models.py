@@ -51,6 +51,7 @@ class MessageTemplate(TimeStampedModel):
     body_text = models.TextField(help_text="Template body content with variables like {{1}}, {{2}}")
     footer_text = models.CharField(max_length=255, blank=True)
     buttons = models.JSONField(default=list, blank=True, help_text="List of quick reply or call-to-action buttons")
+    carousel_cards = models.JSONField(default=list, blank=True)
     meta_template_id = models.CharField(max_length=100, blank=True, db_index=True)
     rejection_reason = models.TextField(blank=True)
 
