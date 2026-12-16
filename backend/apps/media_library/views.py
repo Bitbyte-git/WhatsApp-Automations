@@ -22,7 +22,7 @@ def _get_client(user):
     return user.client
 
 
-def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type='image'):
+def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type='image', timeout=60):
     """
     Uploads image, video, or raw document bytes to Cloudinary.
     Images are auto-converted to WebP via eager transformation.
@@ -64,7 +64,7 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type=
         }
 
         files = {'file': (filename, file_bytes, 'application/octet-stream')}
-        response = requests.post(upload_url, data=data, files=files, timeout=60)
+        response = requests.post(upload_url, data=data, files=files, timeout=timeout)
         if response.status_code == 200:
             result = response.json()
             orig_url = result.get('secure_url', '')

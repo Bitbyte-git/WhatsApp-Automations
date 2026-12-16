@@ -3,6 +3,7 @@ import re
 import uuid
 import logging
 from decimal import Decimal, ROUND_HALF_UP
+from time import monotonic
 
 from django.db import transaction
 from rest_framework import mixins, permissions, serializers, status, viewsets, views
@@ -233,6 +234,7 @@ class EcommerceCampaignCreateView(views.APIView):
         if body_vars != [str(i + 1) for i in range(len(body_vars))] or len(body_vars) != len(data['body_variables']):
             raise ValidationError('Provide a value for every template message variable.')
         uploaded_cards = []
+        upload_deadline = monotonic() + 45
         for index, card in enumerate(data['cards']):
             offer_price = calculate_offer_price(card['price'], card['offer_percentage'])
             body = card_body(template.carousel_cards[index]).replace(
@@ -251,7 +253,13 @@ class EcommerceCampaignCreateView(views.APIView):
             image.seek(0)
             if not (header.startswith(b'\xff\xd8\xff') or header == b'\x89PNG\r\n\x1a\n'):
                 raise ValidationError({f'image_{index}': 'Upload a JPEG or PNG image.'})
-            upload = _upload_to_cloudinary(image.read(), f'client_{client.id}_ecommerce', uuid.uuid4().hex)
+            remaining_upload_time = upload_deadline - monotonic()
+            if remaining_upload_time <= 0:
+                raise ValidationError('Product image uploads exceeded the campaign upload time limit. Please retry.')
+            upload = _upload_to_cloudinary(
+                image.read(), f'client_{client.id}_ecommerce', uuid.uuid4().hex,
+                timeout=remaining_upload_time,
+            )
             image_url = str(upload.get('secure_url', ''))
             if not upload.get('success') or not image_url.startswith('https://'):
                 raise ValidationError({f'image_{index}': upload.get('error', 'Product image upload failed.')})
