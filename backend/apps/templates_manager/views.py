@@ -190,9 +190,10 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         )
         if not account:
             return None, None
+        from django.conf import settings
         meta_client = MetaCloudAPIClient(
             phone_number_id=account.phone_number_id,
-            access_token=account.access_token,
+            access_token=account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', ''),
             waba_id=account.waba_id,
         )
         return account, meta_client
@@ -309,9 +310,10 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        from django.conf import settings
         meta_client = MetaCloudAPIClient(
             phone_number_id=account.phone_number_id,
-            access_token=account.access_token,
+            access_token=account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', ''),
             waba_id=account.waba_id,
         )
         if not meta_client.is_configured:
