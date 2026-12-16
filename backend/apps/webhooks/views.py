@@ -285,6 +285,21 @@ class MetaWhatsAppWebhookView(views.APIView):
                         from apps.chatbot.ecommerce import save_carousel_response
                         try:
                             ecommerce_handled = save_carousel_response(account, msg_data, sender_name)
+                            if ecommerce_handled:
+                                payload_str = str(msg_data.get('button', {}).get('payload') or '')
+                                is_call = payload_str.endswith(':CALL')
+                                reply_text = (
+                                    "Thank you for your callback request! Our team will call you within 24 hours."
+                                    if is_call
+                                    else "Thank you! Your booking request has been received. Our team will contact you shortly."
+                                )
+                                try:
+                                    from apps.whatsapp.services import MetaCloudAPIClient
+                                    token = account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', '')
+                                    if token and account.phone_number_id:
+                                        MetaCloudAPIClient(account.phone_number_id, token).send_text_message(from_phone, reply_text)
+                                except Exception as reply_exc:
+                                    logger.warning('E-commerce auto-reply failed: %s', reply_exc)
                         except ValidationError as exc:
                             WebhookEvent.objects.create(
                                 event_id=event_id, event_type='ecommerce_button', whatsapp_account=account,
