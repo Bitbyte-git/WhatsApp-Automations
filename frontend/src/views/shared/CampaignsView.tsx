@@ -48,6 +48,28 @@ const parseRecipientNumbers = (rawText: string): string[] => {
     .filter((num) => num.length === 10);
 };
 
+const extractExcelRecipientNumbers = async (file: File): Promise<string[]> => {
+  const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const extracted = new Set<string>();
+  workbook.SheetNames.forEach((sheetName) => {
+    const sheet = workbook.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1 });
+    rows.forEach((row) => {
+      if (!Array.isArray(row)) return;
+      row.forEach((cell) => {
+        if (cell === null || cell === undefined) return;
+        const digits = String(cell).replace(/[^0-9]/g, '');
+        if (digits.length === 10 && /^[6-9]/.test(digits)) extracted.add(digits);
+        else if (digits.length === 12 && digits.startsWith('91')) extracted.add(digits.slice(2));
+        else if (digits.length >= 10 && digits.length <= 13) extracted.add(digits);
+      });
+    });
+  });
+  return Array.from(extracted);
+};
+
+const normalizeContactNumber = (phone: string): string => parseRecipientNumbers(phone)[0] || '';
+
 type CarouselCardDraft = {
   product_name: string;
   product_code: string;
@@ -82,6 +104,19 @@ const calculateCarouselOffer = (price: string, percentage: string): string | nul
   if (cents > 999999999999n || basisPoints > 10000n) return null;
   const result = (cents * (10000n - basisPoints) + 5000n) / 10000n;
   return `${result / 100n}.${String(result % 100n).padStart(2, '0')}`;
+};
+
+const sanitizeCarouselParam = (value: string): string =>
+  value.replace(/[\r\n\t]+/g, ' | ').replace(/ {2,}/g, ' ').trim().slice(0, 1024) || '-';
+
+const formatCarouselPriceParam = (card: CarouselCardDraft): string => {
+  const offerPrice = calculateCarouselOffer(card.price, card.offer_percentage);
+  if (offerPrice === null) return 'Offer price';
+  const [whole, fraction = ''] = card.price.split('.');
+  const price = `${whole}.${fraction.padEnd(2, '0')}`;
+  const currency = card.currency.trim().toUpperCase();
+  if (Number(card.offer_percentage) === 0) return `${currency} ${price}`;
+  return `~${currency} ${price}~ ${currency} ${offerPrice} (${Number(card.offer_percentage)}% OFF)`;
 };
 
 const CarouselImagePreview: React.FC<{ image: File | null }> = ({ image }) => {
@@ -148,6 +183,11 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   const [carouselCards, setCarouselCards] = useState<CarouselCardDraft[]>([]);
   const [carouselContactIds, setCarouselContactIds] = useState<number[]>([]);
   const [carouselContactSearch, setCarouselContactSearch] = useState('');
+  const [carouselAudienceMode, setCarouselAudienceMode] = useState<'CONTACTS' | 'EXCEL' | 'MANUAL'>('CONTACTS');
+  const [carouselRecipientNumbers, setCarouselRecipientNumbers] = useState('');
+  const [carouselExcelSummary, setCarouselExcelSummary] = useState('');
+  const [carouselExcelError, setCarouselExcelError] = useState('');
+  const carouselExcelInputRef = useRef<HTMLInputElement>(null);
   const [headerMediaUrl, setHeaderMediaUrl] = useState<string>('');
   const [documentFileName, setDocumentFileName] = useState<string>('Document.pdf');
 
@@ -254,12 +294,25 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     );
   });
   const carouselMissingVars = uniqueVars.some((variable) => !templateVariables[variable]?.trim());
+  const carouselContactIdsByPhone = new Map<string, number>();
+  carouselOptions?.contacts.forEach((contact) => {
+    const number = normalizeContactNumber(contact.phone_number);
+    if (number) carouselContactIdsByPhone.set(number, contact.id);
+  });
+  const enteredCarouselNumbers = Array.from(new Set(parseRecipientNumbers(carouselRecipientNumbers)));
+  const unmatchedCarouselNumbers = enteredCarouselNumbers.filter((number) => !carouselContactIdsByPhone.has(number));
+  const resolvedCarouselContactIds = carouselAudienceMode === 'CONTACTS'
+    ? carouselContactIds
+    : enteredCarouselNumbers
+      .map((number) => carouselContactIdsByPhone.get(number))
+      .filter((id): id is number => id !== undefined);
   const canSendCarousel = Boolean(
     isCarouselTemplate &&
     carouselTemplateReady &&
     campaignTitle.trim() &&
     carouselCardsValid &&
-    carouselContactIds.length > 0 &&
+    resolvedCarouselContactIds.length > 0 &&
+    (carouselAudienceMode === 'CONTACTS' || unmatchedCarouselNumbers.length === 0) &&
     !carouselMissingVars
   );
   const visibleCarouselContacts = carouselOptions?.contacts.filter((contact) =>
@@ -285,6 +338,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     setCarouselCards(Array.from({ length: carouselCardCount }, () => emptyCarouselCard()));
     setCarouselContactIds([]);
     setCarouselContactSearch('');
+    setCarouselAudienceMode('CONTACTS');
+    setCarouselRecipientNumbers('');
+    setCarouselExcelSummary('');
+    setCarouselExcelError('');
     setCarouselOptions(null);
     setCarouselOptionsError('');
     if (!isCarouselTemplate) return;
@@ -343,30 +400,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     setAlertError('');
     setExcelSummary('');
     try {
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
-      const extracted = new Set<string>();
-
-      workbook.SheetNames.forEach((sheetName) => {
-        const sheet = workbook.Sheets[sheetName];
-        const rows = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1 });
-        rows.forEach((row) => {
-          if (!Array.isArray(row)) return;
-          row.forEach((cell) => {
-            if (cell === null || cell === undefined) return;
-            const digits = String(cell).replace(/[^0-9]/g, '');
-            if (digits.length === 10 && /^[6-9]/.test(digits)) {
-              extracted.add(digits);
-            } else if (digits.length === 12 && digits.startsWith('91')) {
-              extracted.add(digits.slice(2));
-            } else if (digits.length >= 10 && digits.length <= 13) {
-              extracted.add(digits);
-            }
-          });
-        });
-      });
-
-      const list = Array.from(extracted);
+      const list = await extractExcelRecipientNumbers(file);
       if (list.length === 0) {
         setAlertError('No valid 10-digit WhatsApp phone numbers found in the uploaded file. Please check your columns.');
         return;
@@ -379,6 +413,27 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       setAlertError('Could not parse file. Please upload a valid .xlsx, .xls, or .csv file.');
     } finally {
       if (excelInputRef.current) excelInputRef.current.value = '';
+    }
+  };
+
+  const handleCarouselExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCarouselExcelError('');
+    setCarouselExcelSummary('');
+    try {
+      const list = await extractExcelRecipientNumbers(file);
+      const normalized = Array.from(new Set(parseRecipientNumbers(list.join(', '))));
+      if (!normalized.length) {
+        setCarouselExcelError('No valid WhatsApp numbers found in the spreadsheet. Check the phone number column.');
+        return;
+      }
+      setCarouselRecipientNumbers(normalized.join(', '));
+      setCarouselExcelSummary(`${normalized.length} numbers loaded from "${file.name}"`);
+    } catch {
+      setCarouselExcelError('Could not read the file. Upload a valid .xlsx, .xls, or .csv file.');
+    } finally {
+      if (carouselExcelInputRef.current) carouselExcelInputRef.current.value = '';
     }
   };
 
@@ -407,8 +462,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       setAlertError(`Complete all ${carouselCardCount} product cards. Each card needs a name, code, valid price/offer, and JPEG/PNG image up to 5 MB.`);
       return;
     }
-    if (!carouselContactIds.length) {
-      setAlertError('Select at least one opted-in contact for this carousel.');
+    if (carouselAudienceMode !== 'CONTACTS' && unmatchedCarouselNumbers.length > 0) {
+      setAlertError(`${unmatchedCarouselNumbers.length} number(s) are not saved as opted-in contacts in this workspace. Add them as opted-in contacts first.`);
+      return;
+    }
+    if (!resolvedCarouselContactIds.length) {
+      setAlertError('Select or enter at least one opted-in contact for this carousel.');
       return;
     }
     const missingVariable = uniqueVars.find((variable) => !templateVariables[variable]?.trim());
@@ -428,7 +487,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         account_id: selectedCarouselAccount.id,
         template_id: selectedTemplate.id,
         cards: carouselCards.map(({ image: _image, ...card }) => card),
-        contact_ids: carouselContactIds,
+        contact_ids: resolvedCarouselContactIds,
         body_variables: uniqueVars.map((variable) => templateVariables[variable].trim()),
       }));
       carouselCards.forEach((card, index) => {
@@ -452,6 +511,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       setCarouselCards(Array.from({ length: carouselCardCount }, () => emptyCarouselCard()));
       setCarouselContactIds([]);
       setCarouselContactSearch('');
+      setCarouselAudienceMode('CONTACTS');
+      setCarouselRecipientNumbers('');
+      setCarouselExcelSummary('');
       await loadData();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not send carousel campaign.';
@@ -1005,6 +1067,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                     <div>
                       <h3 className="text-sm font-bold text-[#075E54]">Product carousel · {carouselCardCount} cards</h3>
                       <p className="mt-1 text-xs text-slate-600">Same approved Marketing template. Enter exactly {carouselCardCount} products; each one becomes a card in this WhatsApp message.</p>
+                      <p className="mt-1 rounded-lg bg-white p-2 text-[11px] text-slate-600">WhatsApp mapping: <strong>{'{{1}}'} = product name</strong>; <strong>{'{{2}}'} = price + currency + offer</strong>. Product code is saved for your requests only; this approved template has no product-code placeholder, so the customer will not receive it.</p>
                     </div>
                     <label className="block text-xs font-bold text-slate-700">Campaign title
                       <input className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm" maxLength={255} value={campaignTitle} onChange={(e) => setCampaignTitle(e.target.value)} placeholder="e.g. December product offers" />
@@ -1044,7 +1107,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                           <label className="text-xs font-bold text-slate-600">Product name
                             <input className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" maxLength={120} value={card.product_name} onChange={(e) => updateCard({ product_name: e.target.value })} />
                           </label>
-                          <label className="text-xs font-bold text-slate-600">Product code
+                          <label className="text-xs font-bold text-slate-600">Internal product code (not sent)
                             <input className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" maxLength={64} value={card.product_code} onChange={(e) => updateCard({ product_code: e.target.value })} />
                           </label>
                           <label className="text-xs font-bold text-slate-600">Price
@@ -1556,50 +1619,101 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
               <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-xs font-bold text-slate-800">Choose opted-in recipients</h3>
-                    <p className="text-[11px] text-slate-500">Carousel sends only to contacts who opted in.</p>
+                    <h3 className="text-xs font-bold text-slate-800">Choose recipients</h3>
+                    <p className="text-[11px] text-slate-500">Contacts, Excel upload, or manual phone numbers.</p>
                   </div>
-                  <span className="text-xs font-bold text-[#075E54]">{carouselContactIds.length} selected</span>
+                  <span className="text-xs font-bold text-[#075E54]">{resolvedCarouselContactIds.length} selected</span>
                 </div>
-                <input
-                  type="search"
-                  value={carouselContactSearch}
-                  onChange={(e) => setCarouselContactSearch(e.target.value)}
-                  placeholder="Search opted-in contacts"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
-                />
-                {visibleCarouselContacts.length > 0 && (
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={visibleCarouselContacts.every((contact) => carouselContactIds.includes(contact.id))}
-                      onChange={(e) => {
-                        const visibleIds = visibleCarouselContacts.map((contact) => contact.id);
-                        setCarouselContactIds((current) => e.target.checked
-                          ? Array.from(new Set([...current, ...visibleIds]))
-                          : current.filter((id) => !visibleIds.includes(id)));
-                      }}
-                    />
-                    Select all shown ({visibleCarouselContacts.length})
-                  </label>
-                )}
-                <div className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2">
-                  {carouselOptionsLoading && <p className="p-2 text-xs text-slate-500">Loading contacts...</p>}
-                  {!carouselOptionsLoading && visibleCarouselContacts.length === 0 && <p className="p-2 text-xs text-slate-500">No opted-in contacts found.</p>}
-                  {visibleCarouselContacts.map((contact) => (
-                    <label key={contact.id} className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-emerald-50">
-                      <input
-                        type="checkbox"
-                        checked={carouselContactIds.includes(contact.id)}
-                        onChange={() => setCarouselContactIds((current) => current.includes(contact.id)
-                          ? current.filter((id) => id !== contact.id)
-                          : [...current, contact.id])}
-                      />
-                      <span>{contact.name || 'Customer'} <span className="text-slate-500">· {contact.phone_number}</span></span>
-                    </label>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {([
+                    ['CONTACTS', `Contacts (${carouselOptions?.contacts.length || 0})`],
+                    ['EXCEL', 'Upload Excel / CSV'],
+                    ['MANUAL', 'Enter numbers'],
+                  ] as const).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setCarouselAudienceMode(mode)}
+                      className={`rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${carouselAudienceMode === mode ? 'border-[#075E54] bg-white text-[#075E54] ring-1 ring-[#075E54]' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+                    >
+                      {label}
+                    </button>
                   ))}
                 </div>
-                <p className="text-xs text-slate-600">Estimated marketing charge: <strong>₹{(Number(effectiveRates.MARKETING) * carouselContactIds.length).toFixed(2)}</strong> total ({carouselContactIds.length} recipients; one message per recipient).</p>
+
+                {carouselAudienceMode === 'CONTACTS' && (
+                  <>
+                    <input
+                      type="search"
+                      value={carouselContactSearch}
+                      onChange={(e) => setCarouselContactSearch(e.target.value)}
+                      placeholder="Search opted-in contacts"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                    />
+                    {visibleCarouselContacts.length > 0 && (
+                      <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={visibleCarouselContacts.every((contact) => carouselContactIds.includes(contact.id))}
+                          onChange={(e) => {
+                            const visibleIds = visibleCarouselContacts.map((contact) => contact.id);
+                            setCarouselContactIds((current) => e.target.checked
+                              ? Array.from(new Set([...current, ...visibleIds]))
+                              : current.filter((id) => !visibleIds.includes(id)));
+                          }}
+                        />
+                        Select all shown ({visibleCarouselContacts.length})
+                      </label>
+                    )}
+                    <div className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2">
+                      {carouselOptionsLoading && <p className="p-2 text-xs text-slate-500">Loading contacts...</p>}
+                      {!carouselOptionsLoading && visibleCarouselContacts.length === 0 && <p className="p-2 text-xs text-slate-500">No opted-in contacts found.</p>}
+                      {visibleCarouselContacts.map((contact) => (
+                        <label key={contact.id} className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-emerald-50">
+                          <input
+                            type="checkbox"
+                            checked={carouselContactIds.includes(contact.id)}
+                            onChange={() => setCarouselContactIds((current) => current.includes(contact.id)
+                              ? current.filter((id) => id !== contact.id)
+                              : [...current, contact.id])}
+                          />
+                          <span>{contact.name || 'Customer'} <span className="text-slate-500">· {contact.phone_number}</span></span>
+                        </label>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {carouselAudienceMode === 'EXCEL' && (
+                  <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                    <input ref={carouselExcelInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => void handleCarouselExcelUpload(e)} />
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => carouselExcelInputRef.current?.click()} className="rounded-lg bg-[#075E54] px-3 py-2 text-xs font-bold text-white">Choose Excel / CSV</button>
+                      <button type="button" onClick={handleDownloadSampleExcel} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700">Download sample</button>
+                    </div>
+                    {carouselExcelSummary && <p className="text-xs text-emerald-700">{carouselExcelSummary}</p>}
+                    {carouselExcelError && <p role="alert" className="text-xs text-rose-700">{carouselExcelError}</p>}
+                    {enteredCarouselNumbers.length > 0 && <p className="text-xs text-slate-600">{enteredCarouselNumbers.length} numbers entered · {resolvedCarouselContactIds.length} match opted-in contacts.</p>}
+                  </div>
+                )}
+
+                {carouselAudienceMode === 'MANUAL' && (
+                  <div className="space-y-2">
+                    <textarea
+                      rows={3}
+                      value={carouselRecipientNumbers}
+                      onChange={(e) => setCarouselRecipientNumbers(e.target.value)}
+                      placeholder="Enter WhatsApp numbers separated by commas or new lines"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                    />
+                    <p className="text-[11px] text-slate-500">Numbers must match opted-in contacts saved in this workspace.</p>
+                    {enteredCarouselNumbers.length > 0 && <p className="text-xs text-slate-600">{enteredCarouselNumbers.length} numbers entered · {resolvedCarouselContactIds.length} match opted-in contacts.</p>}
+                  </div>
+                )}
+                {carouselAudienceMode !== 'CONTACTS' && unmatchedCarouselNumbers.length > 0 && (
+                  <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">{unmatchedCarouselNumbers.length} number(s) are not saved as opted-in contacts. Add/opt them in before sending.</p>
+                )}
+                <p className="text-xs text-slate-600">Estimated marketing charge: <strong>₹{(Number(effectiveRates.MARKETING) * resolvedCarouselContactIds.length).toFixed(2)}</strong> total ({resolvedCarouselContactIds.length} recipients; one message per recipient).</p>
               </div>
             )}
           </div>
@@ -1622,7 +1736,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                   <Send className="w-5 h-5" />
                   <span>
                   {isCarouselTemplate
-                    ? `Send ${carouselCardCount}-Card Carousel to ${carouselContactIds.length} Contacts`
+                    ? `Send ${carouselCardCount}-Card Carousel to ${resolvedCarouselContactIds.length} Contacts`
                     : deliveryMode === 'SPECIFIC_NUMBERS'
                       ? (() => {
                           const validNums = parseRecipientNumbers(directNumbers);
@@ -1772,6 +1886,35 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                     </div>
                   );
                 })()}
+
+                {isCarouselTemplate && (
+                  <div className="max-w-full">
+                    <p className="mb-1 px-1 text-[9px] font-semibold text-slate-500">Product carousel · {carouselCardCount} cards · swipe to preview</p>
+                    <div className="flex gap-2 overflow-x-auto pb-2">
+                      {carouselCards.map((card, index) => {
+                        const cardTemplate = selectedTemplate?.carousel_cards?.[index];
+                        const priceText = formatCarouselPriceParam(card);
+                        const cardBody = (cardTemplate?.body || '*{{1}}* is available now for {{2}}. Tap a button below to book or request a callback.')
+                          .replace(/\{\{1\}\}/g, card.product_name ? sanitizeCarouselParam(card.product_name) : 'Product name')
+                          .replace(/\{\{2\}\}/g, priceText);
+                        const cardButtons = cardTemplate?.buttons?.map((button) => button.text)
+                          || [cardTemplate?.btn1 || 'Book Now', cardTemplate?.btn2 || 'Request Call Back'];
+
+                        return (
+                          <div key={`preview-${selectedTemplate?.id}-${index}`} className="w-40 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                            <CarouselImagePreview image={card.image} />
+                            <div className="space-y-2 p-2 text-[10px] text-slate-800">
+                              <p className="whitespace-pre-wrap leading-relaxed">{cardBody}</p>
+                              {cardButtons.map((button, buttonIndex) => (
+                                <div key={`${button}-${buttonIndex}`} className="border-t border-slate-100 pt-1.5 text-center font-bold text-[#075E54]">{button}</div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Buttons */}
                 {(() => {
