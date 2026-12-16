@@ -185,6 +185,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   const [carouselContactSearch, setCarouselContactSearch] = useState('');
   const [carouselAudienceMode, setCarouselAudienceMode] = useState<'CONTACTS' | 'EXCEL' | 'MANUAL'>('CONTACTS');
   const [carouselRecipientNumbers, setCarouselRecipientNumbers] = useState('');
+  const [carouselConsentConfirmed, setCarouselConsentConfirmed] = useState(false);
   const [carouselExcelSummary, setCarouselExcelSummary] = useState('');
   const [carouselExcelError, setCarouselExcelError] = useState('');
   const carouselExcelInputRef = useRef<HTMLInputElement>(null);
@@ -306,30 +307,30 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     : enteredCarouselNumbers
       .map((number) => carouselContactIdsByPhone.get(number))
       .filter((id): id is number => id !== undefined);
+  const carouselRecipientCount = carouselAudienceMode === 'CONTACTS'
+    ? carouselContactIds.length
+    : enteredCarouselNumbers.length;
   const canSendCarousel = Boolean(
     isCarouselTemplate &&
     carouselTemplateReady &&
-    campaignTitle.trim() &&
     carouselCardsValid &&
-    resolvedCarouselContactIds.length > 0 &&
-    (carouselAudienceMode === 'CONTACTS' || unmatchedCarouselNumbers.length === 0) &&
+    carouselRecipientCount > 0 &&
+    (carouselAudienceMode === 'CONTACTS' || carouselConsentConfirmed) &&
     !carouselMissingVars
   );
   const carouselSendBlocker = carouselOptionsLoading
     ? 'Loading WhatsApp sending options...'
     : !carouselTemplateReady
       ? carouselOptionsError || 'Connect the WhatsApp account linked to this approved carousel template.'
-      : !campaignTitle.trim()
-        ? 'Enter a campaign title before sending.'
-        : !carouselCardsValid
-          ? `Complete all ${carouselCardCount} product cards with valid details and JPEG/PNG images up to 5 MB.`
-          : carouselAudienceMode !== 'CONTACTS' && unmatchedCarouselNumbers.length > 0
-            ? 'Every entered number must match an opted-in contact saved in this workspace.'
-            : resolvedCarouselContactIds.length === 0
-              ? 'Select at least one contact or enter a matching opted-in number.'
-              : carouselMissingVars
-                ? 'Fill in all required template message variables.'
-                : '';
+      : !carouselCardsValid
+        ? `Complete all ${carouselCardCount} product cards with valid details and JPEG/PNG images up to 5 MB.`
+        : carouselRecipientCount === 0
+          ? 'Select at least one contact or enter a valid phone number.'
+          : carouselAudienceMode !== 'CONTACTS' && !carouselConsentConfirmed
+            ? 'Confirm that the entered numbers opted in to WhatsApp marketing messages.'
+            : carouselMissingVars
+              ? 'Fill in all required template message variables.'
+              : '';
   const visibleCarouselContacts = carouselOptions?.contacts.filter((contact) =>
     `${contact.name || ''} ${contact.phone_number}`.toLowerCase().includes(carouselContactSearch.toLowerCase())
   ) || [];
@@ -355,6 +356,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     setCarouselContactSearch('');
     setCarouselAudienceMode('CONTACTS');
     setCarouselRecipientNumbers('');
+    setCarouselConsentConfirmed(false);
     setCarouselExcelSummary('');
     setCarouselExcelError('');
     setCarouselOptions(null);
@@ -443,6 +445,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         setCarouselExcelError('No valid WhatsApp numbers found in the spreadsheet. Check the phone number column.');
         return;
       }
+      setCarouselConsentConfirmed(false);
       setCarouselRecipientNumbers(normalized.join(', '));
       setCarouselExcelSummary(`${normalized.length} numbers loaded from "${file.name}"`);
     } catch {
@@ -469,20 +472,16 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       setAlertError(carouselOptionsError || 'Connect the WhatsApp account linked to this approved carousel template.');
       return;
     }
-    if (!campaignTitle.trim()) {
-      setAlertError('Enter a campaign title before sending the carousel.');
-      return;
-    }
     if (carouselCards.length !== carouselCardCount || !carouselCardsValid) {
       setAlertError(`Complete all ${carouselCardCount} product cards. Each card needs a name, code, valid price/offer, and JPEG/PNG image up to 5 MB.`);
       return;
     }
-    if (carouselAudienceMode !== 'CONTACTS' && unmatchedCarouselNumbers.length > 0) {
-      setAlertError(`${unmatchedCarouselNumbers.length} number(s) are not saved as opted-in contacts in this workspace. Add them as opted-in contacts first.`);
+    if (!carouselRecipientCount) {
+      setAlertError('Select or enter at least one recipient for this carousel.');
       return;
     }
-    if (!resolvedCarouselContactIds.length) {
-      setAlertError('Select or enter at least one opted-in contact for this carousel.');
+    if (carouselAudienceMode !== 'CONTACTS' && !carouselConsentConfirmed) {
+      setAlertError('Confirm that the entered numbers opted in to WhatsApp marketing messages.');
       return;
     }
     const missingVariable = uniqueVars.find((variable) => !templateVariables[variable]?.trim());
@@ -498,11 +497,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     try {
       const formData = new FormData();
       formData.append('campaign_data', JSON.stringify({
-        name: campaignTitle.trim(),
+        name: campaignTitle.trim() || `Carousel campaign ${new Date().toISOString()}`,
         account_id: selectedCarouselAccount.id,
         template_id: selectedTemplate.id,
         cards: carouselCards.map(({ image: _image, ...card }) => card),
-        contact_ids: resolvedCarouselContactIds,
+        contact_ids: carouselAudienceMode === 'CONTACTS' ? resolvedCarouselContactIds : [],
+        phone_numbers: carouselAudienceMode === 'CONTACTS' ? [] : enteredCarouselNumbers,
+        consent_confirmed: carouselConsentConfirmed,
         body_variables: uniqueVars.map((variable) => templateVariables[variable].trim()),
       }));
       carouselCards.forEach((card, index) => {
@@ -528,6 +529,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       setCarouselContactSearch('');
       setCarouselAudienceMode('CONTACTS');
       setCarouselRecipientNumbers('');
+      setCarouselConsentConfirmed(false);
       setCarouselExcelSummary('');
       await loadData();
     } catch (error) {
@@ -1084,8 +1086,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                       <p className="mt-1 text-xs text-slate-600">Same approved Marketing template. Enter exactly {carouselCardCount} products; each one becomes a card in this WhatsApp message.</p>
                       <p className="mt-1 rounded-lg bg-white p-2 text-[11px] text-slate-600">WhatsApp mapping: <strong>{'{{1}}'} = product name</strong>; <strong>{'{{2}}'} = price + currency + offer</strong>. Product code is saved for your requests only; this approved template has no product-code placeholder, so the customer will not receive it.</p>
                     </div>
-                    <label className="block text-xs font-bold text-slate-700">Campaign title
-                      <input className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm" maxLength={255} value={campaignTitle} onChange={(e) => setCampaignTitle(e.target.value)} placeholder="e.g. December product offers" />
+                    <label className="block text-xs font-bold text-slate-700">Campaign title (optional)
+                      <input className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm" maxLength={255} value={campaignTitle} onChange={(e) => setCampaignTitle(e.target.value)} placeholder="Leave blank to generate a title automatically" />
                     </label>
 
                     {carouselOptionsLoading && <p className="text-xs text-slate-500">Loading connected account and opted-in contacts...</p>}
@@ -1637,7 +1639,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                     <h3 className="text-xs font-bold text-slate-800">Choose recipients</h3>
                     <p className="text-[11px] text-slate-500">Contacts, Excel upload, or manual phone numbers.</p>
                   </div>
-                  <span className="text-xs font-bold text-[#075E54]">{resolvedCarouselContactIds.length} selected</span>
+                  <span className="text-xs font-bold text-[#075E54]">{carouselRecipientCount} selected</span>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-3">
                   {([
@@ -1708,7 +1710,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                     </div>
                     {carouselExcelSummary && <p className="text-xs text-emerald-700">{carouselExcelSummary}</p>}
                     {carouselExcelError && <p role="alert" className="text-xs text-rose-700">{carouselExcelError}</p>}
-                    {enteredCarouselNumbers.length > 0 && <p className="text-xs text-slate-600">{enteredCarouselNumbers.length} numbers entered · {resolvedCarouselContactIds.length} match opted-in contacts.</p>}
+                    {enteredCarouselNumbers.length > 0 && <p className="text-xs text-slate-600">{enteredCarouselNumbers.length} numbers entered · {resolvedCarouselContactIds.length} already saved as opted-in contacts.</p>}
                   </div>
                 )}
 
@@ -1717,18 +1719,33 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                     <textarea
                       rows={3}
                       value={carouselRecipientNumbers}
-                      onChange={(e) => setCarouselRecipientNumbers(e.target.value)}
+                      onChange={(e) => {
+                        setCarouselConsentConfirmed(false);
+                        setCarouselRecipientNumbers(e.target.value);
+                      }}
                       placeholder="Enter WhatsApp numbers separated by commas or new lines"
                       className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
                     />
-                    <p className="text-[11px] text-slate-500">Numbers must match opted-in contacts saved in this workspace.</p>
-                    {enteredCarouselNumbers.length > 0 && <p className="text-xs text-slate-600">{enteredCarouselNumbers.length} numbers entered · {resolvedCarouselContactIds.length} match opted-in contacts.</p>}
+                    <p className="text-[11px] text-slate-500">Numbers do not need to be saved first. New numbers are added to this workspace for campaign tracking after you confirm their opt-in.</p>
+                    {enteredCarouselNumbers.length > 0 && <p className="text-xs text-slate-600">{enteredCarouselNumbers.length} numbers entered · {resolvedCarouselContactIds.length} already saved as opted-in contacts.</p>}
                   </div>
                 )}
-                {carouselAudienceMode !== 'CONTACTS' && unmatchedCarouselNumbers.length > 0 && (
-                  <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">{unmatchedCarouselNumbers.length} number(s) are not saved as opted-in contacts. Add/opt them in before sending.</p>
+                {carouselAudienceMode !== 'CONTACTS' && enteredCarouselNumbers.length > 0 && (
+                  <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    {unmatchedCarouselNumbers.length > 0 && (
+                      <p className="text-xs text-amber-800">{unmatchedCarouselNumbers.length} number(s) are not in the saved opted-in list. New numbers will be added to campaign contacts for delivery tracking; opted-out or blocked numbers will be rejected.</p>
+                    )}
+                    <label className="flex items-start gap-2 text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={carouselConsentConfirmed}
+                        onChange={(e) => setCarouselConsentConfirmed(e.target.checked)}
+                      />
+                      <span>I confirm these numbers have opted in to receive WhatsApp marketing messages.</span>
+                    </label>
+                  </div>
                 )}
-                <p className="text-xs text-slate-600">Estimated marketing charge: <strong>₹{(Number(effectiveRates.MARKETING) * resolvedCarouselContactIds.length).toFixed(2)}</strong> total ({resolvedCarouselContactIds.length} recipients; one message per recipient).</p>
+                <p className="text-xs text-slate-600">Estimated marketing charge: <strong>₹{(Number(effectiveRates.MARKETING) * carouselRecipientCount).toFixed(2)}</strong> total ({carouselRecipientCount} recipients; one message per recipient).</p>
               </div>
             )}
           </div>
@@ -1751,7 +1768,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                   <Send className="w-5 h-5" />
                   <span>
                   {isCarouselTemplate
-                    ? `Send ${carouselCardCount}-Card Carousel to ${resolvedCarouselContactIds.length} ${resolvedCarouselContactIds.length === 1 ? 'Contact' : 'Contacts'}`
+                    ? `Send ${carouselCardCount}-Card Carousel to ${carouselRecipientCount} ${carouselRecipientCount === 1 ? 'Contact' : 'Contacts'}`
                     : deliveryMode === 'SPECIFIC_NUMBERS'
                       ? (() => {
                           const validNums = parseRecipientNumbers(directNumbers);

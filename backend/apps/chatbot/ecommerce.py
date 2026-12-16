@@ -52,6 +52,15 @@ def product_name_param(name):
     return MetaCloudAPIClient._sanitize_template_param(name)
 
 
+def normalize_indian_phone_number(value):
+    digits = re.sub(r'\D', '', str(value))
+    if len(digits) == 10:
+        return f'91{digits}'
+    if len(digits) == 12 and digits.startswith('91'):
+        return digits
+    return ''
+
+
 def calculate_offer_price(price, percentage):
     return (price * (Decimal('100') - percentage) / Decimal('100')).quantize(
         Decimal('0.01'), rounding=ROUND_HALF_UP,
@@ -152,7 +161,9 @@ class EcommerceCampaignInput(serializers.Serializer):
     account_id = serializers.IntegerField(min_value=1)
     template_id = serializers.IntegerField(min_value=1)
     cards = serializers.ListField(child=EcommerceCardInput(), min_length=2, max_length=10)
-    contact_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), min_length=1)
+    contact_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False, default=list)
+    phone_numbers = serializers.ListField(child=serializers.CharField(max_length=32), required=False, default=list)
+    consent_confirmed = serializers.BooleanField(required=False, default=False)
     body_variables = serializers.ListField(child=serializers.CharField(max_length=1024), required=False, default=list)
 
 
@@ -172,17 +183,52 @@ class EcommerceCampaignCreateView(views.APIView):
         serializer = EcommerceCampaignInput(data=input_data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if len(set(data['contact_ids'])) != len(data['contact_ids']):
-            raise ValidationError('Contacts must not contain duplicates.')
+        if bool(data['contact_ids']) == bool(data['phone_numbers']):
+            raise ValidationError('Choose saved contacts or enter phone numbers, not both.')
+        if data['phone_numbers'] and not data['consent_confirmed']:
+            raise ValidationError('Confirm that the entered numbers opted in to WhatsApp marketing messages.')
         account = WhatsAppAccount.objects.filter(pk=data['account_id'], client=client, connection_status='CONNECTED').first()
         template = MessageTemplate.objects.filter(pk=data['template_id'], client=client, whatsapp_account=account, status='APPROVED').first() if account else None
         if not account or not template or not compatible_cards(template):
             raise ValidationError('Select a connected account and its approved compatible carousel template.')
         if len(data['cards']) != len(template.carousel_cards):
             raise ValidationError(f'Enter exactly {len(template.carousel_cards)} product cards to match the approved template.')
-        contacts = list(Contact.objects.filter(client=client, status='OPTED_IN', id__in=data['contact_ids']))
-        if len(contacts) != len(data['contact_ids']):
-            raise ValidationError('One or more contacts are unavailable or have opted out.')
+        if data['contact_ids']:
+            if len(set(data['contact_ids'])) != len(data['contact_ids']):
+                raise ValidationError('Contacts must not contain duplicates.')
+            contacts = list(Contact.objects.filter(client=client, status='OPTED_IN', id__in=data['contact_ids']))
+            if len(contacts) != len(data['contact_ids']):
+                raise ValidationError('One or more contacts are unavailable or have opted out.')
+        else:
+            normalized_numbers = [normalize_indian_phone_number(number) for number in data['phone_numbers']]
+            if not normalized_numbers or any(not number for number in normalized_numbers):
+                raise ValidationError('Enter valid 10-digit Indian WhatsApp numbers.')
+            if len(set(normalized_numbers)) != len(normalized_numbers):
+                raise ValidationError('Phone numbers must not contain duplicates.')
+
+            contacts_by_number = {}
+            for existing_contact in Contact.objects.filter(client=client).only('id', 'phone_number', 'status', 'name'):
+                normalized = normalize_indian_phone_number(existing_contact.phone_number)
+                if normalized in normalized_numbers:
+                    contacts_by_number.setdefault(normalized, []).append(existing_contact)
+
+            contacts = []
+            new_contacts = []
+            for number in normalized_numbers:
+                matching_contacts = contacts_by_number.get(number, [])
+                if any(contact.status != 'OPTED_IN' for contact in matching_contacts):
+                    raise ValidationError('A manually entered number is opted out or blocked and cannot receive marketing messages.')
+                if matching_contacts:
+                    contacts.append(matching_contacts[0])
+                else:
+                    new_contacts.append(Contact(
+                        client=client,
+                        phone_number=number,
+                        name=number,
+                        status='OPTED_IN',
+                        notes='Added from a carousel campaign after sender confirmed WhatsApp marketing opt-in.',
+                    ))
+            contacts.extend(Contact.objects.bulk_create(new_contacts))
         body_vars = sorted(set(re.findall(r'\{\{(\d+)\}\}', template.body_text)), key=int)
         if body_vars != [str(i + 1) for i in range(len(body_vars))] or len(body_vars) != len(data['body_variables']):
             raise ValidationError('Provide a value for every template message variable.')

@@ -332,3 +332,63 @@ class EcommerceOptionsTests(TestCase):
         template_ids = {template['id'] for template in response.data['templates']}
         self.assertEqual(account_ids, {self.connected_account.id, self.disconnected_account.id})
         self.assertEqual(template_ids, {self.carousel_template.id})
+
+    def _post_manual_carousel_campaign(self, phone_numbers, consent_confirmed=True):
+        import json
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        payload = {
+            'name': 'Manual carousel test',
+            'account_id': self.connected_account.id,
+            'template_id': self.carousel_template.id,
+            'cards': [
+                {'product_name': f'Saree {index}', 'product_code': f'SR-{index}', 'price': '1000.00',
+                 'offer_percentage': '5', 'currency': 'INR'}
+                for index in range(2)
+            ],
+            'phone_numbers': phone_numbers,
+            'consent_confirmed': consent_confirmed,
+            'body_variables': [],
+        }
+        data = {
+            'campaign_data': json.dumps(payload),
+            'image_0': SimpleUploadedFile('card-0.png', b'\x89PNG\r\n\x1a\nimage', content_type='image/png'),
+            'image_1': SimpleUploadedFile('card-1.png', b'\x89PNG\r\n\x1a\nimage', content_type='image/png'),
+        }
+        self.api.force_authenticate(self.user)
+        with patch(
+            'apps.chatbot.ecommerce._upload_to_cloudinary',
+            return_value={'success': True, 'secure_url': 'https://cdn.example.com/carousel-card.png'},
+        ):
+            return self.api.post('/api/chatbot/ecommerce/campaigns/', data, format='multipart')
+
+    def test_manual_unsaved_number_is_added_for_carousel_tracking(self):
+        from apps.campaigns.models import CampaignRecipient
+
+        response = self._post_manual_carousel_campaign(['6385257541'])
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        contact = Contact.objects.get(client=self.tenant, phone_number='916385257541')
+        self.assertEqual(contact.status, 'OPTED_IN')
+        self.assertTrue(CampaignRecipient.objects.filter(campaign_id=response.data['id'], contact=contact).exists())
+
+    def test_manual_carousel_rejects_number_without_opt_in_confirmation(self):
+        response = self._post_manual_carousel_campaign(['6385257541'], consent_confirmed=False)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Contact.objects.filter(client=self.tenant, phone_number='916385257541').exists())
+
+    def test_manual_carousel_rejects_existing_opted_out_number(self):
+        from apps.campaigns.models import Campaign
+
+        Contact.objects.create(
+            client=self.tenant,
+            phone_number='+91 6385257541',
+            status='OPTED_OUT',
+        )
+
+        response = self._post_manual_carousel_campaign(['6385257541'])
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Contact.objects.filter(client=self.tenant, status='OPTED_OUT').count(), 1)
+        self.assertFalse(Campaign.objects.filter(client=self.tenant).exists())
