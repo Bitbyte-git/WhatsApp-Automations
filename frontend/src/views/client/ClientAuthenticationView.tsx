@@ -42,7 +42,10 @@ export const ClientAuthenticationView: React.FC = () => {
   const [modalError, setModalError] = useState('');
   const [createdKeyData, setCreatedKeyData] = useState<ClientApiKeyItem | null>(null);
 
-  const backendBase = (import.meta.env.VITE_API_BASE_URL || 'https://whatsapp-automations-jy7s.onrender.com/api').replace(/\/$/, '');
+  const backendBase = (import.meta.env.DEV
+    ? '/api'
+    : import.meta.env.VITE_API_BASE_URL || 'https://whatsapp-automations-jy7s.onrender.com/api'
+  ).replace(/\/$/, '');
   const apiEndpoint = `${backendBase}/otp/send/`;
 
   const loadApiKeys = async () => {

@@ -26,7 +26,7 @@ export const LoginView: React.FC = () => {
 
   // Pre-warm backend
   useEffect(() => {
-    const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
+    const apiBase = import.meta.env.DEV ? '/api' : (import.meta.env.VITE_API_BASE_URL || '/api');
     fetch(`${apiBase}/health/`).catch(() => {});
   }, []);
 
