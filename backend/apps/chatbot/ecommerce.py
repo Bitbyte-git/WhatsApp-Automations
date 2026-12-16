@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import json
 import re
 import uuid
@@ -234,7 +235,7 @@ class EcommerceCampaignCreateView(views.APIView):
         if body_vars != [str(i + 1) for i in range(len(body_vars))] or len(body_vars) != len(data['body_variables']):
             raise ValidationError('Provide a value for every template message variable.')
         uploaded_cards = []
-        upload_deadline = monotonic() + 45
+        upload_deadline = monotonic() + 20
         for index, card in enumerate(data['cards']):
             offer_price = calculate_offer_price(card['price'], card['offer_percentage'])
             body = card_body(template.carousel_cards[index]).replace(
@@ -256,10 +257,21 @@ class EcommerceCampaignCreateView(views.APIView):
             remaining_upload_time = upload_deadline - monotonic()
             if remaining_upload_time <= 0:
                 raise ValidationError('Product image uploads exceeded the campaign upload time limit. Please retry.')
-            upload = _upload_to_cloudinary(
-                image.read(), f'client_{client.id}_ecommerce', uuid.uuid4().hex,
-                timeout=remaining_upload_time,
+            image_bytes = image.read()
+            executor = ThreadPoolExecutor(max_workers=1)
+            future = executor.submit(
+                _upload_to_cloudinary,
+                image_bytes,
+                f'client_{client.id}_ecommerce',
+                uuid.uuid4().hex,
+                timeout=(min(5.0, remaining_upload_time), remaining_upload_time),
             )
+            try:
+                upload = future.result(timeout=remaining_upload_time)
+            except FuturesTimeoutError as exc:
+                raise ValidationError('Product image uploads exceeded the campaign upload time limit. Please retry.') from exc
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
             image_url = str(upload.get('secure_url', ''))
             if not upload.get('success') or not image_url.startswith('https://'):
                 raise ValidationError({f'image_{index}': upload.get('error', 'Product image upload failed.')})
