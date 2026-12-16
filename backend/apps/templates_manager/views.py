@@ -347,7 +347,7 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
         )
         if not meta_res.get('success'):
             err_msg = (meta_res.get('error') or '').lower()
-            if instance.status == 'REJECTED' or 'not found' in err_msg or 'does not exist' in err_msg or 'need permission' in err_msg or '(#100)' in err_msg:
+            if instance.status == 'REJECTED' or 'not found' in err_msg or 'does not exist' in err_msg:
                 instance.delete()
                 return Response(
                     {'success': True, 'message': 'Template removed from workspace.'},
