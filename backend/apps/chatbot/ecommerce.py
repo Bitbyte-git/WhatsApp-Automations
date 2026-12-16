@@ -235,7 +235,7 @@ class EcommerceCampaignCreateView(views.APIView):
         if body_vars != [str(i + 1) for i in range(len(body_vars))] or len(body_vars) != len(data['body_variables']):
             raise ValidationError('Provide a value for every template message variable.')
         uploaded_cards = []
-        upload_deadline = monotonic() + 20
+        upload_jobs = []
         for index, card in enumerate(data['cards']):
             offer_price = calculate_offer_price(card['price'], card['offer_percentage'])
             body = card_body(template.carousel_cards[index]).replace(
@@ -254,28 +254,40 @@ class EcommerceCampaignCreateView(views.APIView):
             image.seek(0)
             if not (header.startswith(b'\xff\xd8\xff') or header == b'\x89PNG\r\n\x1a\n'):
                 raise ValidationError({f'image_{index}': 'Upload a JPEG or PNG image.'})
-            remaining_upload_time = upload_deadline - monotonic()
-            if remaining_upload_time <= 0:
-                raise ValidationError('Product image uploads exceeded the campaign upload time limit. Please retry.')
-            image_bytes = image.read()
-            executor = ThreadPoolExecutor(max_workers=1)
-            future = executor.submit(
-                _upload_to_cloudinary,
-                image_bytes,
-                f'client_{client.id}_ecommerce',
-                uuid.uuid4().hex,
-                timeout=(min(5.0, remaining_upload_time), remaining_upload_time),
+            upload_jobs.append((index, card, offer_price, image.read()))
+
+        upload_deadline = monotonic() + 20
+        executor = ThreadPoolExecutor(max_workers=min(5, max(1, len(upload_jobs))))
+        futures = [
+            (
+                index,
+                card,
+                offer_price,
+                executor.submit(
+                    _upload_to_cloudinary,
+                    image_bytes,
+                    f'client_{client.id}_ecommerce',
+                    uuid.uuid4().hex,
+                    timeout=(5.0, 18.0),
+                ),
             )
-            try:
-                upload = future.result(timeout=remaining_upload_time)
-            except FuturesTimeoutError as exc:
-                raise ValidationError('Product image uploads exceeded the campaign upload time limit. Please retry.') from exc
-            finally:
-                executor.shutdown(wait=False, cancel_futures=True)
-            image_url = str(upload.get('secure_url', ''))
-            if not upload.get('success') or not image_url.startswith('https://'):
-                raise ValidationError({f'image_{index}': upload.get('error', 'Product image upload failed.')})
-            uploaded_cards.append({**card, 'offer_price': offer_price, 'image_url': image_url})
+            for index, card, offer_price, image_bytes in upload_jobs
+        ]
+        try:
+            for index, card, offer_price, future in futures:
+                remaining_upload_time = upload_deadline - monotonic()
+                if remaining_upload_time <= 0:
+                    raise ValidationError('Product image uploads exceeded the campaign upload time limit. Please retry.')
+                try:
+                    upload = future.result(timeout=remaining_upload_time)
+                except FuturesTimeoutError as exc:
+                    raise ValidationError('Product image uploads exceeded the campaign upload time limit. Please retry.') from exc
+                image_url = str(upload.get('secure_url', ''))
+                if not upload.get('success') or not image_url.startswith('https://'):
+                    raise ValidationError({f'image_{index}': upload.get('error', 'Product image upload failed.')})
+                uploaded_cards.append({**card, 'offer_price': offer_price, 'image_url': image_url})
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
         campaign = Campaign.objects.create(
             client=client, whatsapp_account=account, template=template, name=data['name'],
             total_recipients=len(contacts), template_params={'template_variables': data['body_variables']},
