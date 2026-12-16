@@ -173,8 +173,18 @@ class EcommerceCampaignCreateView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
-    @transaction.atomic
     def post(self, request):
+        try:
+            return self._post_impl(request)
+        except ValidationError:
+            raise
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            raise
+
+    @transaction.atomic
+    def _post_impl(self, request):
         client = workspace_for(request)
         input_data = request.data
         if (request.content_type or '').startswith('multipart/form-data'):
