@@ -315,6 +315,21 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
     (carouselAudienceMode === 'CONTACTS' || unmatchedCarouselNumbers.length === 0) &&
     !carouselMissingVars
   );
+  const carouselSendBlocker = carouselOptionsLoading
+    ? 'Loading WhatsApp sending options...'
+    : !carouselTemplateReady
+      ? carouselOptionsError || 'Connect the WhatsApp account linked to this approved carousel template.'
+      : !campaignTitle.trim()
+        ? 'Enter a campaign title before sending.'
+        : !carouselCardsValid
+          ? `Complete all ${carouselCardCount} product cards with valid details and JPEG/PNG images up to 5 MB.`
+          : carouselAudienceMode !== 'CONTACTS' && unmatchedCarouselNumbers.length > 0
+            ? 'Every entered number must match an opted-in contact saved in this workspace.'
+            : resolvedCarouselContactIds.length === 0
+              ? 'Select at least one contact or enter a matching opted-in number.'
+              : carouselMissingVars
+                ? 'Fill in all required template message variables.'
+                : '';
   const visibleCarouselContacts = carouselOptions?.contacts.filter((contact) =>
     `${contact.name || ''} ${contact.phone_number}`.toLowerCase().includes(carouselContactSearch.toLowerCase())
   ) || [];
@@ -1736,7 +1751,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                   <Send className="w-5 h-5" />
                   <span>
                   {isCarouselTemplate
-                    ? `Send ${carouselCardCount}-Card Carousel to ${resolvedCarouselContactIds.length} Contacts`
+                    ? `Send ${carouselCardCount}-Card Carousel to ${resolvedCarouselContactIds.length} ${resolvedCarouselContactIds.length === 1 ? 'Contact' : 'Contacts'}`
                     : deliveryMode === 'SPECIFIC_NUMBERS'
                       ? (() => {
                           const validNums = parseRecipientNumbers(directNumbers);
@@ -1753,6 +1768,15 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                 </>
               )}
             </button>
+            {isCarouselTemplate && !canSendCarousel && (
+              <p role="status" className="mt-3 text-center text-xs text-amber-800">{carouselSendBlocker}</p>
+            )}
+            {isCarouselTemplate && alertError && (
+              <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-xs font-semibold text-rose-800">{alertError}</p>
+            )}
+            {isCarouselTemplate && alertSuccess && (
+              <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">{alertSuccess}</p>
+            )}
           </div>
         </div>
 
