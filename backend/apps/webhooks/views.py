@@ -120,6 +120,14 @@ class MetaWhatsAppWebhookView(views.APIView):
         return HttpResponse('Verification failed', status=403)
 
     def post(self, request):
+        try:
+            return self._post_impl(request)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            raise
+
+    def _post_impl(self, request):
         signature = request.headers.get('X-Hub-Signature-256', '')
         body_bytes = request.body
         app_secret = PlatformSetting.get_effective_setting('META_APP_SECRET', '')
