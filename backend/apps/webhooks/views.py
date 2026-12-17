@@ -302,7 +302,6 @@ class MetaWhatsAppWebhookView(views.APIView):
                                     else "Thank you! Your booking request has been received. Our team will contact you shortly."
                                 )
                                 try:
-                                    from apps.whatsapp.services import MetaCloudAPIClient
                                     token = account.access_token or getattr(settings, 'META_SYSTEM_USER_TOKEN', '')
                                     if token and account.phone_number_id:
                                         MetaCloudAPIClient(account.phone_number_id, token).send_text_message(from_phone, reply_text)
