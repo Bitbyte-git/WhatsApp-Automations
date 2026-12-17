@@ -212,72 +212,90 @@ class CampaignViewSet(viewsets.ModelViewSet):
             campaign.status = 'IN_PROGRESS'
             campaign.save(update_fields=['status'])
 
-        recipients = campaign.recipients.filter(status='PENDING').select_related('contact')
-        sent = 0
-        failed = 0
-        missing_message_ids = 0
+        recipients = list(campaign.recipients.filter(status='PENDING').select_related('contact'))
 
-        for r in recipients:
+        def _run_send_loop():
             import re as _re
-            tpl = campaign.template
-            tpl_body_vars = _re.findall(r'\{\{(\d+)\}\}', tpl.body_text or '')
-            expected_params = len(set(tpl_body_vars))
-            exec_components = []
-            if expected_params > 0:
-                # Use stored template_params variables if any, else use '—' placeholder
-                stored_vars = campaign.template_params.get('template_variables', []) if campaign.template_params else []
-                exec_body_vals = [str(v) for v in stored_vars if str(v).strip()]
-                while len(exec_body_vals) < expected_params:
-                    exec_body_vals.append('—')
-                exec_body_vals = exec_body_vals[:expected_params]
-                exec_components.append({
-                    'type': 'body',
-                    'parameters': [{'type': 'text', 'text': v} for v in exec_body_vals]
-                })
-            if carousel:
-                exec_components.append(carousel)
-            res = meta_client.send_template_message(
-                to_phone_number=r.contact.phone_number,
-                template_name=tpl.name,
-                language_code=tpl.language or 'en_US',
-                components=exec_components if exec_components else None
-            )
+            import time as _time
+            from django.db import close_old_connections
+            sent = 0
+            failed = 0
+            missing_message_ids = 0
+            local_wallet = wallet
+            try:
+                for r in recipients:
+                    tpl = campaign.template
+                    tpl_body_vars = _re.findall(r'\{\{(\d+)\}\}', tpl.body_text or '')
+                    expected_params = len(set(tpl_body_vars))
+                    exec_components = []
+                    if expected_params > 0:
+                        stored_vars = campaign.template_params.get('template_variables', []) if campaign.template_params else []
+                        exec_body_vals = [str(v) for v in stored_vars if str(v).strip()]
+                        while len(exec_body_vals) < expected_params:
+                            exec_body_vals.append('—')
+                        exec_body_vals = exec_body_vals[:expected_params]
+                        exec_components.append({
+                            'type': 'body',
+                            'parameters': [{'type': 'text', 'text': v} for v in exec_body_vals]
+                        })
+                    if carousel:
+                        exec_components.append(carousel)
+                    res = meta_client.send_template_message(
+                        to_phone_number=r.contact.phone_number,
+                        template_name=tpl.name,
+                        language_code=tpl.language or 'en_US',
+                        components=exec_components if exec_components else None
+                    )
 
-            now = timezone.now()
-            if res.get('success'):
-                wamid = res.get('wamid')
-                r.status = 'SENT'
-                r.wamid = wamid or ''
-                r.processed_at = now
-                update_fields = ['status', 'wamid', 'processed_at']
-                if has_ecommerce_cards and not wamid:
-                    missing_message_ids += 1
-                    r.error_message = 'Meta accepted the message without an ID; button replies cannot be matched.'
-                    update_fields.append('error_message')
-                    logger.error('E-commerce campaign %s recipient %s has no Meta message ID.', campaign.id, r.id)
-                r.save(update_fields=update_fields)
-                sent += 1
+                    now = timezone.now()
+                    if res.get('success'):
+                        wamid = res.get('wamid')
+                        r.status = 'SENT'
+                        r.wamid = wamid or ''
+                        r.processed_at = now
+                        update_fields = ['status', 'wamid', 'processed_at']
+                        if has_ecommerce_cards and not wamid:
+                            missing_message_ids += 1
+                            r.error_message = 'Meta accepted the message without an ID; button replies cannot be matched.'
+                            update_fields.append('error_message')
+                            logger.error('E-commerce campaign %s recipient %s has no Meta message ID.', campaign.id, r.id)
+                        r.save(update_fields=update_fields)
+                        sent += 1
 
-                # Deduct client selling rate while tracking internal Meta cost & Bit Byte profit
-                wallet = charge_client_usage(
-                    client=client,
-                    category=category,
-                    description=f"Campaign '{campaign.name}' broadcast to {r.contact.phone_number}",
-                    reference_id=wamid or f"CAMP-{campaign.id}-{r.id}",
-                    whatsapp_account=account,
-                    is_exempt=is_exempt_from_billing,
-                ) or wallet
-            else:
-                r.status = 'FAILED'
-                r.error_message = res.get('error', 'Failed to deliver')
-                r.processed_at = now
-                r.save(update_fields=['status', 'error_message', 'processed_at'])
-                failed += 1
+                        local_wallet = charge_client_usage(
+                            client=client,
+                            category=category,
+                            description=f"Campaign '{campaign.name}' broadcast to {r.contact.phone_number}",
+                            reference_id=wamid or f"CAMP-{campaign.id}-{r.id}",
+                            whatsapp_account=account,
+                            is_exempt=is_exempt_from_billing,
+                        ) or local_wallet
+                    else:
+                        r.status = 'FAILED'
+                        r.error_message = res.get('error', 'Failed to deliver')
+                        r.processed_at = now
+                        r.save(update_fields=['status', 'error_message', 'processed_at'])
+                        failed += 1
+                    if len(recipients) > 25:
+                        _time.sleep(0.05)
 
-        campaign.sent_count = sent
-        campaign.failed_count = failed
-        campaign.status = 'COMPLETED' if failed == 0 else ('FAILED' if sent == 0 else 'COMPLETED')
-        campaign.save(update_fields=['sent_count', 'failed_count', 'status'])
+                campaign.sent_count = sent
+                campaign.failed_count = failed
+                campaign.status = 'COMPLETED' if failed == 0 else ('FAILED' if sent == 0 else 'COMPLETED')
+                campaign.save(update_fields=['sent_count', 'failed_count', 'status'])
+                return sent, failed, missing_message_ids
+            finally:
+                close_old_connections()
+
+        if len(recipients) > 25:
+            import threading
+            threading.Thread(target=_run_send_loop, daemon=True).start()
+            return Response({
+                'message': f"Campaign started in background for {len(recipients)} recipients.",
+                'campaign': CampaignSerializer(campaign).data,
+            })
+
+        sent, failed, missing_message_ids = _run_send_loop()
 
         response_data = {
             'message': f"Campaign execution completed. {sent} sent, {failed} failed.",
