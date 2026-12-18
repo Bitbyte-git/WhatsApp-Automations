@@ -57,3 +57,22 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"[{self.notification_type}] {self.title}"
+
+
+class SecureDataRecord(models.Model):
+    """Standalone Admin-only encrypted data store (zero plain text in DB)."""
+    encrypted_payload = models.TextField()
+    created_by = models.ForeignKey(
+        'authentication.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='secure_data_records',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"SecureDataRecord #{self.id}"

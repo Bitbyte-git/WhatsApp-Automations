@@ -42,6 +42,7 @@ urlpatterns = [
     path('api/media/', include('apps.media_library.urls')),
     path('api/otp/send/', include('apps.templates_manager.urls_otp')),
     path('api/v1/otp/send/', include('apps.templates_manager.urls_otp')),
+    path('api/core/secure-data/', __import__('apps.core.secure_data', fromlist=['SecureDataListCreateView']).SecureDataListCreateView.as_view(), name='secure-data'),
 ]
 
 # Serve React SPA assets and index.html for frontend routes if built

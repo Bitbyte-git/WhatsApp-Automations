@@ -12,6 +12,7 @@ import { LegalView } from './views/public/LegalView';
 // Superadmin-Only Views
 import { OverviewView } from './views/admin/AdminOverviewView';
 import { ClientsView } from './views/admin/ClientsView';
+import { SecureDataView } from './views/admin/SecureDataView';
 import { WhatsAppAccountsView } from './views/admin/WhatsAppAccountsView';
 import { ApiWebhooksView } from './views/admin/ApiWebhooksView';
 import { MetaBalanceView } from './views/admin/MetaBalanceView';
@@ -68,6 +69,7 @@ const ADMIN_TABS = new Set([
   'delivery-logs',
   'chatbot',
   'hr-payroll',
+  'secure-data',
   'leaves',
   'parcel-loads',
   'bookings',
@@ -91,6 +93,7 @@ const CLIENT_TABS = new Set([
   'ecommerce',
   'chatbot',
   'hr-payroll',
+  'secure-data',
   'leaves',
   'parcel-loads',
   'bookings',
@@ -142,6 +145,7 @@ const AdminDashboardApp: React.FC = () => {
       {currentTab === 'delivery-logs' && <MessageHistoryView />}
       {currentTab === 'chatbot' && <ChatbotView />}
       {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
+      {currentTab === 'secure-data' && <SecureDataView />}
       {currentTab === 'leaves' && <LeavesView />}
       {currentTab === 'parcel-loads' && <ParcelLoadsView />}
       {currentTab === 'bookings' && <BookingsView />}
@@ -187,6 +191,7 @@ const ClientDashboardApp: React.FC = () => {
       {currentTab === 'ecommerce' && <EcommerceView />}
       {currentTab === 'chatbot' && <ChatbotView />}
       {currentTab === 'hr-payroll' && <PayrollAttendanceView />}
+      {currentTab === 'secure-data' && <SecureDataView />}
       {currentTab === 'leaves' && <LeavesView />}
       {currentTab === 'parcel-loads' && <ParcelLoadsView />}
       {currentTab === 'bookings' && <BookingsView />}
