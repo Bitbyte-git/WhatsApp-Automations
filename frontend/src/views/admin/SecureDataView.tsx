@@ -23,6 +23,9 @@ export const SecureDataView: React.FC = () => {
   const [sendingId, setSendingId] = useState<number | null>(null);
   const [pdfDecrypted, setPdfDecrypted] = useState<SecureRecord['decrypted'] | null>(null);
   const [decryptingPdf, setDecryptingPdf] = useState(false);
+  const [publicKeyPem, setPublicKeyPem] = useState('');
+  const [privateKeyPem, setPrivateKeyPem] = useState('');
+  const [generatingKeys, setGeneratingKeys] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const authHeaders = () => {
@@ -81,7 +84,8 @@ export const SecureDataView: React.FC = () => {
     try {
       const res = await fetch(`/api/core/secure-data/${id}/send-pdf/`, {
         method: 'POST',
-        headers: authHeaders(),
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify(publicKeyPem ? { public_key_pem: publicKeyPem } : {}),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send PDF');
@@ -102,6 +106,7 @@ export const SecureDataView: React.FC = () => {
     try {
       const fd = new FormData();
       fd.append('file', file);
+      if (privateKeyPem.trim()) fd.append('private_key_pem', privateKeyPem.trim());
       const res = await fetch('/api/core/secure-data/decrypt-pdf/', {
         method: 'POST',
         headers: authHeaders(),
@@ -115,6 +120,26 @@ export const SecureDataView: React.FC = () => {
     } finally {
       setDecryptingPdf(false);
       e.target.value = '';
+    }
+  };
+
+  const handleGenerateKeys = async () => {
+    setGeneratingKeys(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/core/secure-data/generate-keys/', {
+        method: 'POST',
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to generate keys');
+      setPublicKeyPem(data.public_key_pem || '');
+      setPrivateKeyPem(data.private_key_pem || '');
+      setBanner({ type: 'success', text: 'RSA-2048 Public & Private Key Pair generated! Save your Private Key safely.' });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err.message || 'Key generation failed' });
+    } finally {
+      setGeneratingKeys(false);
     }
   };
 
@@ -186,6 +211,46 @@ export const SecureDataView: React.FC = () => {
         </button>
       </form>
 
+      {/* RSA Public / Private Key Pair */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xs font-black uppercase text-slate-700">Zero-Trust RSA Public / Private Key</h2>
+            <p className="text-[11px] text-slate-500">Generate a key pair: Public Key locks the PDF, Private Key unlocks it (never stored on server).</p>
+          </div>
+          <button
+            type="button"
+            disabled={generatingKeys}
+            onClick={handleGenerateKeys}
+            className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+          >
+            {generatingKeys ? 'Generating...' : 'Generate RSA Key Pair'}
+          </button>
+        </div>
+        {(publicKeyPem || privateKeyPem) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+            <div>
+              <label className="block font-bold text-slate-600 mb-1">Public Key (Locks PDF)</label>
+              <textarea
+                rows={4}
+                value={publicKeyPem}
+                onChange={(e) => setPublicKeyPem(e.target.value)}
+                className="w-full p-2 border border-slate-200 rounded-xl font-mono text-[10px]"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-600 mb-1">Private Key (Unlocks PDF — Keep Secret!)</label>
+              <textarea
+                rows={4}
+                value={privateKeyPem}
+                onChange={(e) => setPrivateKeyPem(e.target.value)}
+                className="w-full p-2 border border-slate-200 rounded-xl font-mono text-[10px]"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Decrypt Downloaded PDF */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3">
         <h2 className="text-xs font-black uppercase text-slate-700">Decrypt Downloaded WhatsApp PDF</h2>
@@ -226,6 +291,7 @@ export const SecureDataView: React.FC = () => {
     try {
       const fd = new FormData();
       fd.append('file', file);
+      if (privateKeyPem.trim()) fd.append('private_key_pem', privateKeyPem.trim());
       const res = await fetch('/api/core/secure-data/decrypt-pdf/', {
         method: 'POST',
         headers: authHeaders(),
@@ -239,6 +305,26 @@ export const SecureDataView: React.FC = () => {
     } finally {
       setDecryptingPdf(false);
       e.target.value = '';
+    }
+  };
+
+  const handleGenerateKeys = async () => {
+    setGeneratingKeys(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/core/secure-data/generate-keys/', {
+        method: 'POST',
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to generate keys');
+      setPublicKeyPem(data.public_key_pem || '');
+      setPrivateKeyPem(data.private_key_pem || '');
+      setBanner({ type: 'success', text: 'RSA-2048 Public & Private Key Pair generated! Save your Private Key safely.' });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err.message || 'Key generation failed' });
+    } finally {
+      setGeneratingKeys(false);
     }
   };
 

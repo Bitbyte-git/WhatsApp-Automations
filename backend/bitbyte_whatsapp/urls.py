@@ -45,6 +45,7 @@ urlpatterns = [
     path('api/core/secure-data/', __import__('apps.core.secure_data', fromlist=['SecureDataListCreateView']).SecureDataListCreateView.as_view(), name='secure-data'),
     path('api/core/secure-data/<int:pk>/send-pdf/', __import__('apps.core.secure_data', fromlist=['SecureDataSendPdfView']).SecureDataSendPdfView.as_view(), name='secure-data-send-pdf'),
     path('api/core/secure-data/decrypt-pdf/', __import__('apps.core.secure_data', fromlist=['SecureDataDecryptPdfView']).SecureDataDecryptPdfView.as_view(), name='secure-data-decrypt-pdf'),
+    path('api/core/secure-data/generate-keys/', __import__('apps.core.secure_data', fromlist=['SecureDataGenerateKeysView']).SecureDataGenerateKeysView.as_view(), name='secure-data-generate-keys'),
 ]
 
 # Serve React SPA assets and index.html for frontend routes if built

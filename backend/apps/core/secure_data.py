@@ -97,17 +97,35 @@ class SecureDataSendPdfView(views.APIView):
         if len(raw_phone) < 10:
             return Response({'error': 'Record has no valid phone number.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        token_str = rec.encrypted_payload
+        pub_pem = str(request.data.get('public_key_pem') or '').strip()
+        if pub_pem:
+            from cryptography.hazmat.primitives import hashes, serialization
+            from cryptography.hazmat.primitives.asymmetric import padding
+            pub_key = serialization.load_pem_public_key(pub_pem.encode('utf-8'))
+            session_key = Fernet.generate_key()
+            enc_data = Fernet(session_key).encrypt(json.dumps(data, ensure_ascii=False).encode('utf-8')).decode('utf-8')
+            enc_session_key = base64.urlsafe_b64encode(
+                pub_key.encrypt(
+                    session_key,
+                    padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+                )
+            ).decode('utf-8')
+            token_str = f"BITBYTE_RSA:{enc_session_key}.{enc_data}"
+            subject_marker = token_str
+        else:
+            subject_marker = f"BITBYTE_ENC:{token_str}"
+
         # Generate PDF containing ONLY encrypted ciphertext (zero plain text)
         buf = io.BytesIO()
         c = canvas.Canvas(buf, pagesize=A4, pageCompression=0)
-        c.setSubject(f"BITBYTE_ENC:{rec.encrypted_payload}")
+        c.setSubject(subject_marker)
         c.setFont('Helvetica-Bold', 14)
         c.drawString(50, 780, f"Bit Byte Technologies - Encrypted Record #{rec.id}")
         c.setFont('Helvetica', 9)
         c.drawString(50, 755, "This file is encrypted. Upload it in the BitByte Admin Dashboard to decrypt.")
         c.setFont('Courier', 8)
         y = 720
-        token_str = rec.encrypted_payload
         for i in range(0, len(token_str), 80):
             c.drawString(50, y, token_str[i:i + 80])
             y -= 14
@@ -169,6 +187,43 @@ class SecureDataDecryptPdfView(views.APIView):
         raw_bytes = pdf_file.read()
         # Extract Fernet token (starts with gAAAAA...) from PDF stream/text
         text = raw_bytes.decode('latin-1', errors='ignore')
+        rsa_match = re.search(r'BITBYTE_RSA:([A-Za-z0-9_\-=]+)\.([A-Za-z0-9_\-=]+)', text)
+        if rsa_match:
+            priv_pem = str(request.data.get('private_key_pem') or '').strip()
+            if not priv_pem:
+                return Response({'error': 'This PDF is locked with a Public Key. Paste your Private Key to decrypt.'}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                from cryptography.hazmat.primitives import hashes, serialization
+                from cryptography.hazmat.primitives.asymmetric import padding
+                priv_key = serialization.load_pem_private_key(priv_pem.encode('utf-8'), password=None)
+                session_key = priv_key.decrypt(
+                    base64.urlsafe_b64decode(rsa_match.group(1).encode('utf-8')),
+                    padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+                )
+                decrypted = json.loads(Fernet(session_key).decrypt(rsa_match.group(2).encode('utf-8')).decode('utf-8'))
+                return Response({'success': True, 'decrypted': decrypted})
+
+
+class SecureDataGenerateKeysView(views.APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        priv_pem = private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode('utf-8')
+        pub_pem = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode('utf-8')
+        return Response({'public_key_pem': pub_pem, 'private_key_pem': priv_pem})
+            except Exception:
+                return Response({'error': 'Invalid Private Key or corrupted RSA PDF.'}, status=status.HTTP_400_BAD_REQUEST)
+
         subj_match = re.search(r'BITBYTE_ENC:(gAAAAA[A-Za-z0-9_\-=]{40,})', text)
         if subj_match:
             token = subj_match.group(1)
@@ -183,3 +238,22 @@ class SecureDataDecryptPdfView(views.APIView):
         except Exception:
             return Response({'error': 'Could not decrypt this PDF (invalid key or corrupted file).'}, status=status.HTTP_400_BAD_REQUEST)
         return Response({'success': True, 'decrypted': decrypted})
+
+
+class SecureDataGenerateKeysView(views.APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        priv_pem = private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode('utf-8')
+        pub_pem = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode('utf-8')
+        return Response({'public_key_pem': pub_pem, 'private_key_pem': priv_pem})
