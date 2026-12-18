@@ -52,7 +52,7 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type=
             'public_id': public_id,
             'timestamp': timestamp,
         }
-        if resource_type == 'image':
+        if resource_type == 'image' and not filename.lower().endswith('.pdf'):
             params_to_sign['eager'] = 'f_webp,q_auto:good'
 
         sorted_str = '&'.join(f"{k}={params_to_sign[k]}" for k in sorted(params_to_sign.keys()))
@@ -72,7 +72,7 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type=
             result = response.json()
             orig_url = result.get('secure_url', '')
             webp_url = orig_url
-            if resource_type == 'image':
+            if resource_type == 'image' and not filename.lower().endswith('.pdf'):
                 eager = result.get('eager', [])
                 webp_url = eager[0].get('secure_url', '') if eager else ''
                 if not webp_url and orig_url:
@@ -177,7 +177,7 @@ class MarketingImageUploadView(views.APIView):
             'application/vnd.ms-excel',
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ] or fname_lower.endswith(('.pdf', '.doc', '.docx', '.xls', '.xlsx')):
-            resource_type = 'auto' if safe_filename.lower().endswith('.pdf') else 'raw'
+            resource_type = 'image' if safe_filename.lower().endswith('.pdf') else 'raw'
             max_bytes = 100 * 1024 * 1024
             max_label = '100MB'
         elif ctype in ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']:
