@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Unlock, ShieldCheck, Plus, Eye, EyeOff } from 'lucide-react';
+import { Lock, Unlock, ShieldCheck, Plus, Eye, EyeOff, Send, Upload } from 'lucide-react';
 import { getAccessToken } from '../../services/api';
 
 interface SecureRecord {
@@ -20,6 +20,9 @@ export const SecureDataView: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', email: '', secret_note: '' });
   const [revealedIds, setRevealedIds] = useState<Record<number, boolean>>({});
+  const [sendingId, setSendingId] = useState<number | null>(null);
+  const [pdfDecrypted, setPdfDecrypted] = useState<SecureRecord['decrypted'] | null>(null);
+  const [decryptingPdf, setDecryptingPdf] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const authHeaders = () => {
@@ -70,6 +73,49 @@ export const SecureDataView: React.FC = () => {
 
   const toggleReveal = (id: number) => {
     setRevealedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleSendPdf = async (id: number) => {
+    setSendingId(id);
+    setBanner(null);
+    try {
+      const res = await fetch(`/api/core/secure-data/${id}/send-pdf/`, {
+        method: 'POST',
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to send PDF');
+      setBanner({ type: 'success', text: data.message || 'PDF sent via WhatsApp!' });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err.message || 'Send failed' });
+    } finally {
+      setSendingId(null);
+    }
+  };
+
+  const handleDecryptPdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setDecryptingPdf(true);
+    setPdfDecrypted(null);
+    setBanner(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/core/secure-data/decrypt-pdf/', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to decrypt PDF');
+      setPdfDecrypted(data.decrypted);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err.message || 'Decrypt failed' });
+    } finally {
+      setDecryptingPdf(false);
+      e.target.value = '';
+    }
   };
 
   return (
@@ -140,6 +186,24 @@ export const SecureDataView: React.FC = () => {
         </button>
       </form>
 
+      {/* Decrypt Downloaded PDF */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <h2 className="text-xs font-black uppercase text-slate-700">Decrypt Downloaded WhatsApp PDF</h2>
+        <label className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl border border-dashed border-[#075E54] text-[#075E54] text-xs font-bold hover:bg-emerald-50 cursor-pointer">
+          <Upload className="w-4 h-4" />
+          <span>{decryptingPdf ? 'Decrypting...' : 'Upload Encrypted PDF to View Data'}</span>
+          <input type="file" accept=".pdf" onChange={handleDecryptPdfUpload} className="hidden" />
+        </label>
+        {pdfDecrypted && (
+          <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div><span className="text-slate-500">Name:</span> <b>{pdfDecrypted.name || '-'}</b></div>
+            <div><span className="text-slate-500">Phone:</span> <b>{pdfDecrypted.phone || '-'}</b></div>
+            <div><span className="text-slate-500">Email:</span> <b>{pdfDecrypted.email || '-'}</b></div>
+            <div><span className="text-slate-500">Secret:</span> <b>{pdfDecrypted.secret_note || '-'}</b></div>
+          </div>
+        )}
+      </div>
+
       {/* Records Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-100">
@@ -153,7 +217,32 @@ export const SecureDataView: React.FC = () => {
           ) : (
             records.map((r) => {
               const isOpen = !!revealedIds[r.id];
-              return (
+              const handleDecryptPdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setDecryptingPdf(true);
+    setPdfDecrypted(null);
+    setBanner(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/core/secure-data/decrypt-pdf/', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to decrypt PDF');
+      setPdfDecrypted(data.decrypted);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err.message || 'Decrypt failed' });
+    } finally {
+      setDecryptingPdf(false);
+      e.target.value = '';
+    }
+  };
+
+  return (
                 <div key={r.id} className="p-4 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-2">
@@ -161,14 +250,25 @@ export const SecureDataView: React.FC = () => {
                       <span className="font-bold text-slate-800">Record #{r.id}</span>
                       <span className="text-slate-400">{new Date(r.created_at).toLocaleString()}</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleReveal(r.id)}
-                      className="inline-flex items-center space-x-1 px-3 py-1 rounded-lg border border-slate-200 font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      {isOpen ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      <span>{isOpen ? 'Hide' : 'Decrypt'}</span>
-                    </button>
+                    <div className="flex items-center space-x-2">
+                      <button
+                        type="button"
+                        disabled={sendingId === r.id}
+                        onClick={() => handleSendPdf(r.id)}
+                        className="inline-flex items-center space-x-1 px-3 py-1 rounded-lg bg-[#075E54] hover:bg-[#064E3B] text-white font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>{sendingId === r.id ? 'Sending...' : 'Send PDF'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleReveal(r.id)}
+                        className="inline-flex items-center space-x-1 px-3 py-1 rounded-lg border border-slate-200 font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        {isOpen ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        <span>{isOpen ? 'Hide' : 'Decrypt'}</span>
+                      </button>
+                    </div>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-xl font-mono text-[11px] text-slate-600 break-all">
                     <span className="font-bold text-slate-700">DB Encrypted: </span>

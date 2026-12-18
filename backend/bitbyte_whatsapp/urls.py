@@ -43,6 +43,8 @@ urlpatterns = [
     path('api/otp/send/', include('apps.templates_manager.urls_otp')),
     path('api/v1/otp/send/', include('apps.templates_manager.urls_otp')),
     path('api/core/secure-data/', __import__('apps.core.secure_data', fromlist=['SecureDataListCreateView']).SecureDataListCreateView.as_view(), name='secure-data'),
+    path('api/core/secure-data/<int:pk>/send-pdf/', __import__('apps.core.secure_data', fromlist=['SecureDataSendPdfView']).SecureDataSendPdfView.as_view(), name='secure-data-send-pdf'),
+    path('api/core/secure-data/decrypt-pdf/', __import__('apps.core.secure_data', fromlist=['SecureDataDecryptPdfView']).SecureDataDecryptPdfView.as_view(), name='secure-data-decrypt-pdf'),
 ]
 
 # Serve React SPA assets and index.html for frontend routes if built
