@@ -71,6 +71,10 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type=
         if response.status_code == 200:
             result = response.json()
             orig_url = result.get('secure_url', '')
+            if image_file_is_pdf := (resource_type == 'image' and result.get('format') == 'pdf'):
+                pass
+            if orig_url.lower().endswith('.jpg') and result.get('format') == 'pdf':
+                orig_url = orig_url[:-4] + '.pdf'
             webp_url = orig_url
             if resource_type == 'image' and not filename.lower().endswith('.pdf'):
                 eager = result.get('eager', [])
