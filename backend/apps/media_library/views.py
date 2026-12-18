@@ -177,7 +177,7 @@ class MarketingImageUploadView(views.APIView):
             'application/vnd.ms-excel',
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ] or fname_lower.endswith(('.pdf', '.doc', '.docx', '.xls', '.xlsx')):
-            resource_type = 'image' if safe_filename.lower().endswith('.pdf') else 'raw'
+            resource_type = 'image' if image_file.name.lower().endswith('.pdf') else 'raw'
             max_bytes = 100 * 1024 * 1024
             max_label = '100MB'
         elif ctype in ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']:
