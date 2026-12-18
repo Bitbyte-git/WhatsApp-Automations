@@ -63,7 +63,10 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type=
             'signature': signature,
         }
 
-        files = {'file': (filename, file_bytes, 'application/octet-stream')}
+        if resource_type == 'raw' and filename.lower().endswith('.pdf') and not public_id.lower().endswith('.pdf'):
+            public_id = f"{public_id}.pdf"
+        mime_type = 'application/pdf' if filename.lower().endswith('.pdf') else 'application/octet-stream'
+        files = {'file': (filename, file_bytes, mime_type)}
         response = requests.post(upload_url, data=data, files=files, timeout=timeout)
         if response.status_code == 200:
             result = response.json()
