@@ -43,6 +43,8 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type=
         # Sanitize filename (letters, numbers, underscores only)
         clean_name = re.sub(r'[^a-zA-Z0-9_-]', '_', filename).strip('_')
         public_id = f"{public_id_prefix}_{clean_name}_{timestamp}"
+        if resource_type == 'raw' and filename.lower().endswith('.pdf') and not public_id.lower().endswith('.pdf'):
+            public_id = f"{public_id}.pdf"
 
         # Parameters to sign (sorted alphabetically)
         params_to_sign = {
@@ -63,8 +65,6 @@ def _upload_to_cloudinary(file_bytes, public_id_prefix, filename, resource_type=
             'signature': signature,
         }
 
-        if resource_type == 'raw' and filename.lower().endswith('.pdf') and not public_id.lower().endswith('.pdf'):
-            public_id = f"{public_id}.pdf"
         mime_type = 'application/pdf' if filename.lower().endswith('.pdf') else 'application/octet-stream'
         files = {'file': (filename, file_bytes, mime_type)}
         response = requests.post(upload_url, data=data, files=files, timeout=timeout)
