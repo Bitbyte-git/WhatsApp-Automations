@@ -622,7 +622,24 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                 active_media_url = active_media_url[:-5] + '.jpg'
                             media_param = {'link': active_media_url}
                             if param_type == 'document':
-                                media_param['filename'] = data.get('document_filename', 'Document.pdf')
+                                doc_filename = data.get('document_filename', 'Document.pdf')
+                                media_param['filename'] = doc_filename
+                                try:
+                                    import requests as _req
+                                    dl = _req.get(active_media_url, timeout=30)
+                                    if dl.status_code == 200 and dl.content:
+                                        mime = 'application/pdf' if doc_filename.lower().endswith('.pdf') or active_media_url.lower().endswith('.pdf') else 'application/octet-stream'
+                                        up = _req.post(
+                                            f"{meta_client.base_url}/{account.phone_number_id}/media",
+                                            headers={'Authorization': f'Bearer {meta_client.access_token}'},
+                                            data={'messaging_product': 'whatsapp', 'type': mime},
+                                            files={'file': (doc_filename, dl.content, mime)},
+                                            timeout=30,
+                                        )
+                                        if up.status_code in (200, 201) and up.json().get('id'):
+                                            media_param = {'id': up.json()['id'], 'filename': doc_filename}
+                                except Exception:
+                                    pass
                             components.append({
                                 'type': 'header',
                                 'parameters': [{'type': param_type, param_type: media_param}]
