@@ -99,7 +99,8 @@ class SecureDataSendPdfView(views.APIView):
 
         # Generate PDF containing ONLY encrypted ciphertext (zero plain text)
         buf = io.BytesIO()
-        c = canvas.Canvas(buf, pagesize=A4)
+        c = canvas.Canvas(buf, pagesize=A4, pageCompression=0)
+        c.setSubject(f"BITBYTE_ENC:{rec.encrypted_payload}")
         c.setFont('Helvetica-Bold', 14)
         c.drawString(50, 780, f"Bit Byte Technologies - Encrypted Record #{rec.id}")
         c.setFont('Helvetica', 9)
@@ -168,13 +169,17 @@ class SecureDataDecryptPdfView(views.APIView):
         raw_bytes = pdf_file.read()
         # Extract Fernet token (starts with gAAAAA...) from PDF stream/text
         text = raw_bytes.decode('latin-1', errors='ignore')
-        # Remove PDF Tj/TJ/newline artifacts to reconstruct token
-        cleaned = re.sub(r'[^A-Za-z0-9_\-=]', '', text)
-        match = re.search(r'gAAAAA[A-Za-z0-9_\-=]{40,}', cleaned)
-        if not match:
-            return Response({'error': 'No valid encrypted payload found in this PDF.'}, status=status.HTTP_400_BAD_REQUEST)
+        subj_match = re.search(r'BITBYTE_ENC:(gAAAAA[A-Za-z0-9_\-=]{40,})', text)
+        if subj_match:
+            token = subj_match.group(1)
+        else:
+            cleaned = re.sub(r'[^A-Za-z0-9_\-=]', '', text)
+            match = re.search(r'gAAAAA[A-Za-z0-9_\-=]{40,}', cleaned)
+            if not match:
+                return Response({'error': 'No valid encrypted payload found in this PDF.'}, status=status.HTTP_400_BAD_REQUEST)
+            token = match.group(0)
         try:
-            decrypted = decrypt_payload(match.group(0))
+            decrypted = decrypt_payload(token)
         except Exception:
             return Response({'error': 'Could not decrypt this PDF (invalid key or corrupted file).'}, status=status.HTTP_400_BAD_REQUEST)
         return Response({'success': True, 'decrypted': decrypted})
