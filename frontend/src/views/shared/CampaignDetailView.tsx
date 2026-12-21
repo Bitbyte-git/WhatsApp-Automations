@@ -78,7 +78,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
         api.getCampaignRecipients(campaignId),
         api.getWallet().catch(() => null),
       ]);
-      const er = res?.effective_rates || wallRes?.effective_rates || wallRes?.default_rates;
+      const er = wallRes?.meta_cost_rates || res?.effective_rates || wallRes?.effective_rates || wallRes?.default_rates;
       if (er) {
         setEffectiveRates({
           MARKETING: parseFloat(er.MARKETING || '1.00'),
