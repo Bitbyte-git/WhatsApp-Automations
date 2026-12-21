@@ -148,6 +148,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
   const [sending, setSending] = useState(false);
   const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null);
   const [walletBalance, setWalletBalance] = useState<string>('0.00');
+  const [ratesLoaded, setRatesLoaded] = useState(false);
   const [effectiveRates, setEffectiveRates] = useState({
     MARKETING: '1.00',
     UTILITY: '0.25',
@@ -242,6 +243,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       } else if (wallRes?.default_rates) {
         setEffectiveRates(wallRes.default_rates);
       }
+      setRatesLoaded(true);
       if (!preserveEmptyImages) {
         setMarketingImages(imgRes?.results || []);
       }
@@ -865,10 +867,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             {serviceType === 'UTILITY'
-              ? `Dispatch instant transactional alerts, invoices, order confirmations, and delivery updates (₹${parseFloat(effectiveRates.UTILITY).toFixed(2)}/msg).`
+              ? `Dispatch instant transactional alerts, invoices, order confirmations, and delivery updates (${ratesLoaded ? `₹${parseFloat(effectiveRates.UTILITY).toFixed(2)}/msg` : '...'}).`
               : serviceType === 'SERVICE'
-              ? `Handle 24-hour customer support replies and user-initiated inquiries (₹${parseFloat(effectiveRates.SERVICE).toFixed(2)}/msg).`
-              : `Broadcast high-converting promotional offers, festival sales, and product announcements with posters and CTA buttons (₹${parseFloat(effectiveRates.MARKETING).toFixed(2)}/msg).`}
+              ? `Handle 24-hour customer support replies and user-initiated inquiries (${ratesLoaded ? `₹${parseFloat(effectiveRates.SERVICE).toFixed(2)}/msg` : '...'}).`
+              : `Broadcast high-converting promotional offers, festival sales, and product announcements with posters and CTA buttons (${ratesLoaded ? `₹${parseFloat(effectiveRates.MARKETING).toFixed(2)}/msg` : '...'}).`}
           </p>
 
           {/* Category Switcher Tabs */}
@@ -884,7 +886,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             >
               <span>📢 Marketing Broadcast</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${serviceType === 'MARKETING' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                ₹{parseFloat(effectiveRates.MARKETING).toFixed(2)}
+                {ratesLoaded ? `₹${parseFloat(effectiveRates.MARKETING).toFixed(2)}` : <span className="inline-block w-8 h-3 bg-current opacity-25 animate-pulse rounded align-middle" />}
               </span>
             </button>
 
@@ -899,7 +901,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             >
               <span>⚡ Utility Notification</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${serviceType === 'UTILITY' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                ₹{parseFloat(effectiveRates.UTILITY).toFixed(2)}
+                {ratesLoaded ? `₹${parseFloat(effectiveRates.UTILITY).toFixed(2)}` : <span className="inline-block w-8 h-3 bg-current opacity-25 animate-pulse rounded align-middle" />}
               </span>
             </button>
 
@@ -914,7 +916,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
             >
               <span>💬 Customer Service</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${serviceType === 'SERVICE' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                ₹{parseFloat(effectiveRates.SERVICE).toFixed(2)}
+                {ratesLoaded ? `₹${parseFloat(effectiveRates.SERVICE).toFixed(2)}` : <span className="inline-block w-8 h-3 bg-current opacity-25 animate-pulse rounded align-middle" />}
               </span>
             </button>
           </div>
@@ -923,7 +925,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
           {serviceType === 'UTILITY' && (
             <div className="mt-2.5 p-2.5 bg-blue-50 border border-blue-200/80 rounded-xl text-[11px] text-blue-900 flex items-start gap-2">
               <span className="font-extrabold shrink-0 text-blue-700">⚡ Instant Delivery:</span>
-              <span>Utility category messages (orders, confirmations, receipts, ticket updates) at ₹{parseFloat(effectiveRates.UTILITY).toFixed(2)}/msg.</span>
+              <span>Utility category messages (orders, confirmations, receipts, ticket updates) at {ratesLoaded ? `₹${parseFloat(effectiveRates.UTILITY).toFixed(2)}/msg` : '...'}.</span>
             </div>
           )}
         </div>
