@@ -568,238 +568,265 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 },
             )
 
-            sent_count = 0
-            failed_count = 0
-            gateway_results = []
+            def _process_quick_broadcast():
+                from django.db import close_old_connections
+                close_old_connections()
+                local_sent = 0
+                local_failed = 0
+                local_wallet = wallet
+                local_results = []
+                for phone in recipients_list:
+                    try:
+                        digits = ''.join(c for c in str(phone) if c.isdigit())
+                        cleaned_phone = ('91' + digits) if len(digits) == 10 else digits
+                        res = None
 
-            for phone in recipients_list:
-                digits = ''.join(c for c in str(phone) if c.isdigit())
-                cleaned_phone = ('91' + digits) if len(digits) == 10 else digits
-                res = None
+                        if meta_client.is_configured:
+                            formatted_body = message_body
+                            if button_labels:
+                                formatted_body += '\n\n*Quick Actions:*\n' + '\n'.join([f'[{i+1}] {btn}' for i, btn in enumerate(button_labels)])
+                            full_message = f'*{header_text or service_name}*\n\n{formatted_body}\n\n_{footer_text}_'
 
-                if meta_client.is_configured:
-                    formatted_body = message_body
-                    if button_labels:
-                        formatted_body += '\n\n*Quick Actions:*\n' + '\n'.join([f'[{i+1}] {btn}' for i, btn in enumerate(button_labels)])
-                    full_message = f'*{header_text or service_name}*\n\n{formatted_body}\n\n_{footer_text}_'
-
-                    if message_category == 'SERVICE':
-                        # Service Window Reply (FREE when customer messaged in last 24h)
-                        if image_url:
-                            res = meta_client.send_image_message(
-                                to_phone_number=cleaned_phone,
-                                image_url=image_url,
-                                caption=full_message
-                            )
-                            if res and res.get('success') and button_labels:
-                                meta_client.send_interactive_buttons(
-                                    to_phone_number=cleaned_phone,
-                                    body_text='Please choose an option below:',
-                                    buttons=button_labels
-                                )
-                        elif button_labels:
-                            res = meta_client.send_interactive_buttons(
-                                to_phone_number=cleaned_phone,
-                                body_text=formatted_body,
-                                buttons=button_labels,
-                                header_text=header_text or service_name,
-                                footer_text=footer_text
-                            )
-                        else:
-                            res = meta_client.send_text_message(
-                                to_phone_number=cleaned_phone,
-                                text_content=full_message
-                            )
-                    elif template and template.status == 'APPROVED':
-                        # Official Meta Approved Template Dispatch
-                        import re as _re
-
-                        components = []
-
-                        # --- HEADER component ---
-                        if template.header_type in ['IMAGE', 'DOCUMENT', 'VIDEO'] and header_media_url:
-                            param_type = template.header_type.lower()
-                            # Meta requires JPEG/PNG for image headers - convert WebP on the fly
-                            active_media_url = header_media_url.replace('f_webp', 'f_jpg')
-                            if param_type == 'image' and active_media_url.lower().endswith('.webp'):
-                                active_media_url = active_media_url[:-5] + '.jpg'
-                            media_param = {'link': active_media_url}
-                            if param_type == 'document':
-                                doc_filename = data.get('document_filename', 'Document.pdf')
-                                media_param['filename'] = doc_filename
-                                try:
-                                    import requests as _req
-                                    dl = _req.get(active_media_url, timeout=30)
-                                    if dl.status_code == 200 and dl.content:
-                                        mime = 'application/pdf' if doc_filename.lower().endswith('.pdf') or active_media_url.lower().endswith('.pdf') else 'application/octet-stream'
-                                        up = _req.post(
-                                            f"{meta_client.base_url}/{account.phone_number_id}/media",
-                                            headers={'Authorization': f'Bearer {meta_client.access_token}'},
-                                            data={'messaging_product': 'whatsapp', 'type': mime},
-                                            files={'file': (doc_filename, dl.content, mime)},
-                                            timeout=30,
+                            if message_category == 'SERVICE':
+                                # Service Window Reply (FREE when customer messaged in last 24h)
+                                if image_url:
+                                    res = meta_client.send_image_message(
+                                        to_phone_number=cleaned_phone,
+                                        image_url=image_url,
+                                        caption=full_message
+                                    )
+                                    if res and res.get('success') and button_labels:
+                                        meta_client.send_interactive_buttons(
+                                            to_phone_number=cleaned_phone,
+                                            body_text='Please choose an option below:',
+                                            buttons=button_labels
                                         )
-                                        if up.status_code in (200, 201) and up.json().get('id'):
-                                            media_param = {'id': up.json()['id'], 'filename': doc_filename}
-                                except Exception:
-                                    pass
-                            components.append({
-                                'type': 'header',
-                                'parameters': [{'type': param_type, param_type: media_param}]
-                            })
-                        elif template.header_type == 'TEXT':
-                            # Only send header component if header template itself has a {{1}} variable
-                            header_vars = _re.findall(r'\{\{(\d+)\}\}', template.header_text or '')
-                            if header_vars:
-                                hdr_val = str(data.get('header_variable') or header_text or template.header_text or '')
-                                if hdr_val.strip():
+                                elif button_labels:
+                                    res = meta_client.send_interactive_buttons(
+                                        to_phone_number=cleaned_phone,
+                                        body_text=formatted_body,
+                                        buttons=button_labels,
+                                        header_text=header_text or service_name,
+                                        footer_text=footer_text
+                                    )
+                                else:
+                                    res = meta_client.send_text_message(
+                                        to_phone_number=cleaned_phone,
+                                        text_content=full_message
+                                    )
+                            elif template and template.status == 'APPROVED':
+                                # Official Meta Approved Template Dispatch
+                                import re as _re
+
+                                components = []
+
+                                # --- HEADER component ---
+                                if template.header_type in ['IMAGE', 'DOCUMENT', 'VIDEO'] and header_media_url:
+                                    param_type = template.header_type.lower()
+                                    # Meta requires JPEG/PNG for image headers - convert WebP on the fly
+                                    active_media_url = header_media_url.replace('f_webp', 'f_jpg')
+                                    if param_type == 'image' and active_media_url.lower().endswith('.webp'):
+                                        active_media_url = active_media_url[:-5] + '.jpg'
+                                    media_param = {'link': active_media_url}
+                                    if param_type == 'document':
+                                        doc_filename = data.get('document_filename', 'Document.pdf')
+                                        media_param['filename'] = doc_filename
+                                        try:
+                                            import requests as _req
+                                            dl = _req.get(active_media_url, timeout=30)
+                                            if dl.status_code == 200 and dl.content:
+                                                mime = 'application/pdf' if doc_filename.lower().endswith('.pdf') or active_media_url.lower().endswith('.pdf') else 'application/octet-stream'
+                                                up = _req.post(
+                                                    f"{meta_client.base_url}/{account.phone_number_id}/media",
+                                                    headers={'Authorization': f'Bearer {meta_client.access_token}'},
+                                                    data={'messaging_product': 'whatsapp', 'type': mime},
+                                                    files={'file': (doc_filename, dl.content, mime)},
+                                                    timeout=30,
+                                                )
+                                                if up.status_code in (200, 201) and up.json().get('id'):
+                                                    media_param = {'id': up.json()['id'], 'filename': doc_filename}
+                                        except Exception:
+                                            pass
                                     components.append({
                                         'type': 'header',
-                                        'parameters': [{'type': 'text', 'text': hdr_val}]
+                                        'parameters': [{'type': param_type, param_type: media_param}]
                                     })
-                            # If header has NO variables, don't send any header component (Meta doesn't want it)
+                                elif template.header_type == 'TEXT':
+                                    # Only send header component if header template itself has a {{1}} variable
+                                    header_vars = _re.findall(r'\{\{(\d+)\}\}', template.header_text or '')
+                                    if header_vars:
+                                        hdr_val = str(data.get('header_variable') or header_text or template.header_text or '')
+                                        if hdr_val.strip():
+                                            components.append({
+                                                'type': 'header',
+                                                'parameters': [{'type': 'text', 'text': hdr_val}]
+                                            })
+                                    # If header has NO variables, don't send any header component (Meta doesn't want it)
 
-                        # --- BODY component ---
-                        # Count how many {{N}} placeholders the template body actually has
-                        body_var_nums = _re.findall(r'\{\{(\d+)\}\}', template.body_text or '')
-                        expected_body_params = len(set(body_var_nums))
+                                # --- BODY component ---
+                                # Count how many {{N}} placeholders the template body actually has
+                                body_var_nums = _re.findall(r'\{\{(\d+)\}\}', template.body_text or '')
+                                expected_body_params = len(set(body_var_nums))
 
-                        # Build body_vals from what frontend sent
-                        body_vals = []
-                        if isinstance(template_variables, list):
-                            body_vals = [str(v) for v in template_variables if str(v).strip()]
-                        elif isinstance(template_variables, dict):
-                            body_vals = [
-                                str(template_variables[k])
-                                for k in sorted(template_variables.keys(), key=lambda x: int(x) if str(x).isdigit() else 99)
-                                if str(template_variables[k]).strip()
-                            ]
+                                # Build body_vals from what frontend sent
+                                body_vals = []
+                                if isinstance(template_variables, list):
+                                    body_vals = [str(v) for v in template_variables if str(v).strip()]
+                                elif isinstance(template_variables, dict):
+                                    body_vals = [
+                                        str(template_variables[k])
+                                        for k in sorted(template_variables.keys(), key=lambda x: int(x) if str(x).isdigit() else 99)
+                                        if str(template_variables[k]).strip()
+                                    ]
 
-                        if expected_body_params > 0:
-                            # Pad with placeholder text if user didn't fill some variables
-                            while len(body_vals) < expected_body_params:
-                                body_vals.append('—')
-                            # Trim to exact expected count (never send more than expected)
-                            body_vals = body_vals[:expected_body_params]
-                            components.append({
-                                'type': 'body',
-                                'parameters': [{'type': 'text', 'text': v} for v in body_vals]
-                            })
-                        # If template has 0 body variables → send NO body component (Meta rejects extra params too)
+                                if expected_body_params > 0:
+                                    # Pad with placeholder text if user didn't fill some variables
+                                    while len(body_vals) < expected_body_params:
+                                        body_vals.append('—')
+                                    # Trim to exact expected count (never send more than expected)
+                                    body_vals = body_vals[:expected_body_params]
+                                    components.append({
+                                        'type': 'body',
+                                        'parameters': [{'type': 'text', 'text': v} for v in body_vals]
+                                    })
+                                # If template has 0 body variables → send NO body component (Meta rejects extra params too)
 
-                        res = meta_client.send_template_message(
-                            to_phone_number=cleaned_phone,
-                            template_name=template.name,
-                            language_code=template.language or 'en_US',
-                            components=components if components else None
-                        )
-                    elif message_category == 'UTILITY':
-                        # Utility Template Dispatch (~₹0.12/msg)
-                        res = meta_client.send_utility_update_template(
-                            to_phone_number=cleaned_phone,
-                            body_text=formatted_body,
-                            image_url=image_url if image_url else None
-                        )
-                    else:
-                        # Marketing Broadcast (Default)
-                        if not image_url:
+                                res = meta_client.send_template_message(
+                                    to_phone_number=cleaned_phone,
+                                    template_name=template.name,
+                                    language_code=template.language or 'en_US',
+                                    components=components if components else None
+                                )
+                            elif message_category == 'UTILITY':
+                                # Utility Template Dispatch (~₹0.12/msg)
+                                res = meta_client.send_utility_update_template(
+                                    to_phone_number=cleaned_phone,
+                                    body_text=formatted_body,
+                                    image_url=image_url if image_url else None
+                                )
+                            else:
+                                # Marketing Broadcast (Default)
+                                if not image_url:
+                                    res = {
+                                        'success': False,
+                                        'error': 'Marketing template requires an image or select an approved template.'
+                                    }
+                                else:
+                                    res = meta_client.send_marketing_offer_template(
+                                        to_phone_number=cleaned_phone,
+                                        body_text=formatted_body,
+                                        image_url=image_url
+                                    )
+                        else:
                             res = {
                                 'success': False,
-                                'error': 'Marketing template requires an image or select an approved template.'
+                                'error': 'Meta WhatsApp Cloud API credentials are not configured or inactive. Messages can strictly only be dispatched from your official verified WhatsApp Business number (+91 99444 95366).'
                             }
-                        else:
-                            res = meta_client.send_marketing_offer_template(
-                                to_phone_number=cleaned_phone,
-                                body_text=formatted_body,
-                                image_url=image_url
+
+                        # Create CampaignRecipient immediately so fast Meta webhooks never miss the record
+                        cr_obj = None
+                        try:
+                            from apps.campaigns.models import CampaignRecipient
+                            contact, _ = Contact.objects.get_or_create(
+                                client=client,
+                                phone_number=cleaned_phone,
+                                defaults={'name': cleaned_phone, 'status': 'OPTED_IN'}
                             )
-                else:
-                    res = {
-                        'success': False,
-                        'error': 'Meta WhatsApp Cloud API credentials are not configured or inactive. Messages can strictly only be dispatched from your official verified WhatsApp Business number (+91 99444 95366).'
-                    }
+                            cr_obj = CampaignRecipient.objects.create(
+                                campaign=campaign,
+                                contact=contact,
+                                status='SENT' if (res and res.get('success')) else 'FAILED',
+                                wamid=res.get('wamid', '') if res else '',
+                                error_message=res.get('error') if (res and not res.get('success')) else '',
+                                processed_at=timezone.now()
+                            )
+                        except Exception as cr_err:
+                            logger.warning(f"Failed to record CampaignRecipient: {cr_err}")
 
-                # Create CampaignRecipient immediately so fast Meta webhooks never miss the record
-                cr_obj = None
-                try:
-                    from apps.campaigns.models import CampaignRecipient
-                    contact, _ = Contact.objects.get_or_create(
-                        client=client,
-                        phone_number=cleaned_phone,
-                        defaults={'name': cleaned_phone, 'status': 'OPTED_IN'}
-                    )
-                    cr_obj = CampaignRecipient.objects.create(
-                        campaign=campaign,
-                        contact=contact,
-                        status='SENT' if (res and res.get('success')) else 'FAILED',
-                        wamid=res.get('wamid', '') if res else '',
-                        error_message=res.get('error') if (res and not res.get('success')) else '',
-                        processed_at=timezone.now()
-                    )
-                except Exception as cr_err:
-                    logger.warning(f"Failed to record CampaignRecipient: {cr_err}")
+                        # Check for Meta Cloud API immediate webhook status (delivery / read / rejection)
+                        if res and res.get('success'):
+                            meta_wamid = res.get('wamid')
+                            if meta_wamid and len(recipients_list) == 1:
+                                import time
+                                from apps.whatsapp.models import WebhookEvent
+                                for _ in range(12):
+                                    time.sleep(0.5)
+                                    wh_event = WebhookEvent.objects.filter(payload__icontains=meta_wamid).order_by('-id').first()
+                                    if wh_event and isinstance(wh_event.payload, dict):
+                                        errors = wh_event.payload.get('errors')
+                                        if errors and len(errors) > 0:
+                                            err = errors[0]
+                                            err_code = err.get('code')
+                                            if err_code == 131049:
+                                                res['error'] = 'Meta Ecosystem Notice (Error 131049): Meta blocked delivery of this Marketing message to protect user experience. To reach this customer directly, please switch to the Utility Notification tab (₹0.12) which has 100% guaranteed delivery.'
+                                            elif err_code == 131047:
+                                                res['error'] = 'Meta Error 131047: Customer has not replied in the last 24 hours. Service window is closed. Please send from the Utility tab.'
+                                            elif err_code == 131026:
+                                                res['error'] = 'Meta Error 131026: Message undeliverable. The recipient phone number may not be active on WhatsApp.'
+                                            else:
+                                                res['error'] = f"Meta Error {err_code}: {err.get('message') or err.get('title') or 'Message delivery rejected by Meta'}"
+                                            res['success'] = False
+                                            if cr_obj:
+                                                cr_obj.status = 'FAILED'
+                                                cr_obj.error_message = res['error']
+                                                cr_obj.save(update_fields=['status', 'error_message'])
+                                            break
+                                        elif wh_event.payload.get('status') in ['delivered', 'read']:
+                                            res['delivered'] = True
+                                            if cr_obj:
+                                                cr_obj.status = 'READ' if wh_event.payload.get('status') == 'read' else 'DELIVERED'
+                                                cr_obj.processed_at = cr_obj.processed_at or timezone.now()
+                                                cr_obj.save(update_fields=['status', 'processed_at'])
+                                            break
 
-                # Check for Meta Cloud API immediate webhook status (delivery / read / rejection)
-                if res and res.get('success'):
-                    meta_wamid = res.get('wamid')
-                    if meta_wamid and len(recipients_list) == 1:
-                        import time
-                        from apps.whatsapp.models import WebhookEvent
-                        for _ in range(12):
-                            time.sleep(0.5)
-                            wh_event = WebhookEvent.objects.filter(payload__icontains=meta_wamid).order_by('-id').first()
-                            if wh_event and isinstance(wh_event.payload, dict):
-                                errors = wh_event.payload.get('errors')
-                                if errors and len(errors) > 0:
-                                    err = errors[0]
-                                    err_code = err.get('code')
-                                    if err_code == 131049:
-                                        res['error'] = 'Meta Ecosystem Notice (Error 131049): Meta blocked delivery of this Marketing message to protect user experience. To reach this customer directly, please switch to the Utility Notification tab (₹0.12) which has 100% guaranteed delivery.'
-                                    elif err_code == 131047:
-                                        res['error'] = 'Meta Error 131047: Customer has not replied in the last 24 hours. Service window is closed. Please send from the Utility tab.'
-                                    elif err_code == 131026:
-                                        res['error'] = 'Meta Error 131026: Message undeliverable. The recipient phone number may not be active on WhatsApp.'
-                                    else:
-                                        res['error'] = f"Meta Error {err_code}: {err.get('message') or err.get('title') or 'Message delivery rejected by Meta'}"
-                                    res['success'] = False
-                                    if cr_obj:
-                                        cr_obj.status = 'FAILED'
-                                        cr_obj.error_message = res['error']
-                                        cr_obj.save(update_fields=['status', 'error_message'])
-                                    break
-                                elif wh_event.payload.get('status') in ['delivered', 'read']:
-                                    res['delivered'] = True
-                                    if cr_obj:
-                                        cr_obj.status = 'READ' if wh_event.payload.get('status') == 'read' else 'DELIVERED'
-                                        cr_obj.processed_at = cr_obj.processed_at or timezone.now()
-                                        cr_obj.save(update_fields=['status', 'processed_at'])
-                                    break
+                        gateway_results.append({'phone': cleaned_phone, 'result': res})
 
-                gateway_results.append({'phone': cleaned_phone, 'result': res})
+                        if res and res.get('success'):
+                            local_sent += 1
+                            from apps.billing.services import charge_client_usage
 
-                if res and res.get('success'):
-                    sent_count += 1
-                    from apps.billing.services import charge_client_usage
+                            local_wallet = charge_client_usage(
+                                client=client,
+                                category=message_category,
+                                description=f'{message_category} Broadcast: {campaign_name} to {cleaned_phone} (Rate: ₹{rate_per_msg})',
+                                reference_id=res.get('wamid') or f'WA-{int(timezone.now().timestamp())}-{local_sent}',
+                                whatsapp_account=account,
+                                is_exempt=is_exempt_from_billing,
+                            ) or local_wallet
+                        else:
+                            local_failed += 1
+                        local_results.append({'phone': cleaned_phone, 'result': res})
+                    except Exception as phone_err:
+                        logger.error('Failed to send to %s in quick_broadcast: %s', phone, phone_err)
+                        local_failed += 1
 
-                    wallet = charge_client_usage(
-                        client=client,
-                        category=message_category,
-                        description=f'{message_category} Broadcast: {campaign_name} to {cleaned_phone} (Rate: ₹{rate_per_msg})',
-                        reference_id=res.get('wamid') or f'WA-{int(timezone.now().timestamp())}-{sent_count}',
-                        whatsapp_account=account,
-                        is_exempt=is_exempt_from_billing,
-                    ) or wallet
-                else:
-                    failed_count += 1
+                delivered_count = campaign.recipients.filter(status__in=['DELIVERED', 'READ']).count()
+                read_count = campaign.recipients.filter(status='READ').count()
+                campaign.sent_count = local_sent
+                campaign.delivered_count = delivered_count
+                campaign.read_count = read_count
+                campaign.failed_count = local_failed
+                campaign.status = 'COMPLETED' if local_failed == 0 else ('FAILED' if local_sent == 0 else 'COMPLETED')
+                campaign.save(update_fields=['sent_count', 'delivered_count', 'read_count', 'failed_count', 'status'])
+                close_old_connections()
+                return local_sent, local_failed, local_wallet, local_results
 
-            delivered_count = campaign.recipients.filter(status__in=['DELIVERED', 'READ']).count()
-            read_count = campaign.recipients.filter(status='READ').count()
-            campaign.sent_count = sent_count
-            campaign.delivered_count = delivered_count
-            campaign.read_count = read_count
-            campaign.failed_count = failed_count
-            campaign.status = 'COMPLETED' if failed_count == 0 else ('FAILED' if sent_count == 0 else 'COMPLETED')
-            campaign.save(update_fields=['sent_count', 'delivered_count', 'read_count', 'failed_count', 'status'])
+            if len(recipients_list) > 5:
+                import threading
+                campaign.status = 'SENDING'
+                campaign.save(update_fields=['status'])
+                threading.Thread(target=_process_quick_broadcast, daemon=True).start()
+                return Response({
+                    'success': True,
+                    'delivered': False,
+                    'message': f'Bulk broadcast started in background for {len(recipients_list)} recipients! Track live progress in Delivery Logs.',
+                    'sent_count': 0,
+                    'failed_count': 0,
+                    'campaign_id': campaign.id,
+                    'wallet_balance': str(wallet.balance),
+                }, status=status.HTTP_200_OK)
+
+            sent_count, failed_count, wallet, gateway_results = _process_quick_broadcast()
 
             last_error = None
             if gateway_results:
