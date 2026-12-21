@@ -779,7 +779,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                                 cr_obj.save(update_fields=['status', 'processed_at'])
                                             break
 
-                        gateway_results.append({'phone': cleaned_phone, 'result': res})
+                        local_results.append({'phone': cleaned_phone, 'result': res})
 
                         if res and res.get('success'):
                             local_sent += 1

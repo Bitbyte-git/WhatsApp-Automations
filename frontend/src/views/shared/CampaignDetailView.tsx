@@ -121,7 +121,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
         !q ||
         (r.contact_phone && r.contact_phone.toLowerCase().includes(q)) ||
         (r.contact_name && r.contact_name.toLowerCase().includes(q)) ||
-        (r.wamid && r.wamid.toLowerCase().includes(q));
+        (r.wamid && r.wamid.toLowerCase().includes(q)) ||
+        (r.error_message && r.error_message.toLowerCase().includes(q));
 
       const matchesStatus =
         statusFilter === 'ALL' ||
@@ -153,7 +154,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
     recipients.filter((r) => r.status === 'DELIVERED' || r.status === 'READ').length ||
     (campaignData?.failed_count === 0 ? campaignData?.sent_count : 0) ||
     0;
-  const failedCount = campaignData?.failed_count || recipients.filter((r) => r.status === 'FAILED').length || 0;
+  const failedCount = recipients.length > 0 ? recipients.filter((r) => r.status === 'FAILED').length : (campaignData?.failed_count || 0);
   const totalCount = campaignData?.total_recipients || recipients.length || 0;
 
   // Real Total Charges calculation using active client rate
@@ -162,8 +163,39 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
     .toFixed(2);
 
   // Export to Perfectly Aligned PDF Report
+  const exportToExcel = () => {
+    if (filteredRecipients.length === 0) return;
+    const campaignName = (campaignData?.name || `Campaign_${campaignId}`).replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const headers = ['#', 'Customer Phone', 'Contact Name', 'Delivery Status', 'Meta Tracking (WAMID)', 'Deducted Amount (INR)', 'Processed Date', 'Delivery Note / Error'];
+    const escapeCsv = (val: string) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredRecipients.map((r, i) => {
+      const costInfo = getMessageRealCost(category, r.status, effectiveRates);
+      const isDelivered = r.status === 'DELIVERED' || r.status === 'READ';
+      return [
+        i + 1,
+        `+${(r.contact_phone || '').replace(/^\+/, '')}`,
+        r.contact_name || 'Direct Recipient',
+        r.status,
+        r.wamid || '—',
+        costInfo.rate.toFixed(2),
+        r.processed_at ? new Date(r.processed_at).toLocaleString() : 'N/A',
+        r.error_message || (isDelivered ? 'Delivered to WhatsApp' : '—'),
+      ].map(escapeCsv).join(',');
+    });
+    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${campaignName}_${statusFilter}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const exportToPDF = () => {
-    if (recipients.length === 0) return;
+    if (filteredRecipients.length === 0) return;
 
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -173,7 +205,46 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
 
     const campaignName = campaignData?.name || `Campaign #${campaignId}`;
 
-    const rowsHtml = recipients
+    const errorCounts: Record<string, { count: number; desc: string }> = {};
+    filteredRecipients
+      .filter((r) => r.status === 'FAILED')
+      .forEach((r) => {
+        const msg = r.error_message || 'Unknown delivery error';
+        if (msg.includes('131049')) {
+          errorCounts['Meta Error 131049'] = {
+            count: (errorCounts['Meta Error 131049']?.count || 0) + 1,
+            desc: 'Meta anti-spam / ecosystem health limit on Marketing messages.',
+          };
+        } else if (msg.includes('131026')) {
+          errorCounts['Meta Error 131026'] = {
+            count: (errorCounts['Meta Error 131026']?.count || 0) + 1,
+            desc: 'Phone number not registered or inactive on WhatsApp.',
+          };
+        } else if (msg.includes('130472')) {
+          errorCounts['Meta Error 130472'] = {
+            count: (errorCounts['Meta Error 130472']?.count || 0) + 1,
+            desc: "User's number is part of a Meta experiment group.",
+          };
+        } else {
+          const codeMatch = msg.match(/Meta Error\s+(\d+)/i);
+          const key = codeMatch ? `Meta Error ${codeMatch[1]}` : 'Other Error';
+          errorCounts[key] = {
+            count: (errorCounts[key]?.count || 0) + 1,
+            desc: msg.slice(0, 90),
+          };
+        }
+      });
+
+    const errorSummaryHtml = Object.keys(errorCounts).length > 0
+      ? `<div style="margin-bottom: 12px; padding: 8px 12px; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 6px; font-size: 10px;">
+          <div style="font-weight: 800; color: #be123c; margin-bottom: 4px; text-transform: uppercase;">Failed Delivery Breakdown</div>
+          ${Object.entries(errorCounts)
+            .map(([code, info]) => `<div style="margin: 2px 0; color: #334155;"><strong>${code} (${info.count}):</strong> ${info.desc}</div>`)
+            .join('')}
+        </div>`
+      : '';
+
+    const rowsHtml = filteredRecipients
       .map((r, i) => {
         const costInfo = getMessageRealCost(category, r.status, effectiveRates);
         const isDelivered = r.status === 'DELIVERED' || r.status === 'READ';
@@ -233,6 +304,17 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
             padding: 0;
             font-size: 11px;
             line-height: 1.4;
+          }
+          .watermark {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-25deg);
+            width: 340px;
+            height: auto;
+            opacity: 0.10;
+            pointer-events: none;
+            z-index: 0;
           }
           .header-table {
             width: 100%;
@@ -323,13 +405,15 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
         </style>
       </head>
       <body>
+        <img src="${window.location.origin}/assets/BB-logo.png" class="watermark" alt="" />
         <table class="header-table">
           <tr>
             <td style="border: none; padding: 0;">
               <div class="title">BitByte Technologies — WhatsApp Audit Report</div>
               <div class="subtitle">Official Meta Cloud API Recipient & Billing Statement • Campaign: <strong>${campaignName}</strong></div>
             </td>
-            <td style="border: none; padding: 0;" class="meta-box">
+            <td style="border: none; padding: 0; text-align: right;" class="meta-box">
+              <img src="${window.location.origin}/assets/BB-logo.png" alt="BitByte" style="height: 36px; width: auto; margin-bottom: 4px; display: inline-block;" />
               <div>Category: <strong style="color: #075E54;">${category}</strong></div>
               <div>Generated: <strong>${new Date().toLocaleString()}</strong></div>
               <div>Master Gateway: <strong>+91 99444 95366</strong></div>
@@ -356,6 +440,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
           </div>
         </div>
 
+        ${errorSummaryHtml}
         <table class="data-table">
           <thead>
             <tr>
@@ -434,15 +519,25 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({ campaign
             <span>Refresh</span>
           </button>
 
-          {/* Export PDF Button */}
+          {/* Download Report (PDF) Button */}
           <button
             type="button"
             onClick={exportToPDF}
-            disabled={recipients.length === 0}
+            disabled={filteredRecipients.length === 0}
             className="px-4 py-2 rounded-xl bg-[#075E54] hover:bg-[#064E3B] text-white text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5 disabled:opacity-50"
           >
             <Printer className="w-4 h-4" />
-            <span>Export PDF Report</span>
+            <span>Download Report</span>
+          </button>
+
+          {/* Download Excel Button */}
+          <button
+            type="button"
+            onClick={exportToExcel}
+            disabled={filteredRecipients.length === 0}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5 disabled:opacity-50"
+          >
+            <span>Download Excel</span>
           </button>
         </div>
       </div>
