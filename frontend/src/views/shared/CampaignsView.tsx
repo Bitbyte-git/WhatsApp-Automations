@@ -237,6 +237,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
       }
       if (wallRes?.effective_rates) {
         setEffectiveRates(wallRes.effective_rates);
+      } else if (wallRes?.meta_cost_rates) {
+        setEffectiveRates(wallRes.meta_cost_rates);
       } else if (wallRes?.default_rates) {
         setEffectiveRates(wallRes.default_rates);
       }

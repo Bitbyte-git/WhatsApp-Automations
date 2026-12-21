@@ -329,7 +329,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
             )
 
         from apps.billing.services import get_client_effective_rates, get_meta_cost_rates
-        if campaign.client is None:
+        if campaign.client is None or (campaign.created_by and campaign.created_by.role == 'SUPERADMIN'):
             effective_rates = get_meta_cost_rates()
         else:
             effective_rates = get_client_effective_rates(campaign.client)

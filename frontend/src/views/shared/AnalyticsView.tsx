@@ -43,7 +43,7 @@ export const AnalyticsView: React.FC = () => {
       ]);
       setData(analyticsRes);
       setOverview(overviewRes);
-      const er = wallRes?.effective_rates || wallRes?.default_rates;
+      const er = wallRes?.effective_rates || wallRes?.meta_cost_rates || wallRes?.default_rates;
       if (er) {
         setRates(er);
       }

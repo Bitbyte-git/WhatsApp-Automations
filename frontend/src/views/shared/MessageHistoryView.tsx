@@ -59,7 +59,7 @@ export const MessageHistoryView: React.FC = () => {
       } else {
         setCampaigns([]);
       }
-      const r = wallRes?.effective_rates || wallRes?.default_rates;
+      const r = wallRes?.effective_rates || wallRes?.meta_cost_rates || wallRes?.default_rates;
       if (r) {
         setEffectiveRates({
           MARKETING: parseFloat(r.MARKETING || '1.00'),
