@@ -202,6 +202,9 @@ class SecureDataDecryptPdfView(views.APIView):
                 )
                 decrypted = json.loads(Fernet(session_key).decrypt(rsa_match.group(2).encode('utf-8')).decode('utf-8'))
                 return Response({'success': True, 'decrypted': decrypted})
+            except Exception as e:
+                return Response({'error': f'Invalid Private Key or corrupted RSA PDF: {str(e)}'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'error': 'No encrypted payload found in this PDF.'}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class SecureDataGenerateKeysView(views.APIView):
@@ -221,8 +224,6 @@ class SecureDataGenerateKeysView(views.APIView):
             format=serialization.PublicFormat.SubjectPublicKeyInfo,
         ).decode('utf-8')
         return Response({'public_key_pem': pub_pem, 'private_key_pem': priv_pem})
-            except Exception:
-                return Response({'error': 'Invalid Private Key or corrupted RSA PDF.'}, status=status.HTTP_400_BAD_REQUEST)
 
         subj_match = re.search(r'BITBYTE_ENC:(gAAAAA[A-Za-z0-9_\-=]{40,})', text)
         if subj_match:
