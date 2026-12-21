@@ -328,8 +328,11 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 db_models.Q(contact__name__icontains=search)
             )
 
-        from apps.billing.services import get_client_effective_rates
-        effective_rates = get_client_effective_rates(campaign.client)
+        from apps.billing.services import get_client_effective_rates, get_meta_cost_rates
+        if campaign.client is None:
+            effective_rates = get_meta_cost_rates()
+        else:
+            effective_rates = get_client_effective_rates(campaign.client)
         serializer = CampaignRecipientSerializer(qs, many=True)
         return Response({
             'campaign_id': campaign.id,
