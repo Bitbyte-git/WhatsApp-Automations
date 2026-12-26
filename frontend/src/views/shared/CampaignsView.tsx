@@ -673,12 +673,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
         setCustomAudienceText('');
         setExcelSummary('');
 
-        // Clear all uploaded images so composer starts 100% fresh (0/3)
-        const imagesToDelete = [...marketingImages];
+        // Clear composer image selection in UI without deleting from Cloudinary
+        // (Meta servers need the URL to remain live to download media and avoid 131053 errors)
         setMarketingImages([]);
-        imagesToDelete.forEach((img: any) => {
-          api.deleteMarketingImage(img.id).catch(() => {});
-        });
 
         if (deliveryMode === 'SPECIFIC_NUMBERS' && parsedSpecificNumbers.length === 1 && campaignId) {
           // Open verifying delivery modal immediately — DO NOT say "Success" yet!

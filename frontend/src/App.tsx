@@ -17,6 +17,7 @@ import { WhatsAppAccountsView } from './views/admin/WhatsAppAccountsView';
 import { ApiWebhooksView } from './views/admin/ApiWebhooksView';
 import { MetaBalanceView } from './views/admin/MetaBalanceView';
 import { AdminAuthenticationView } from './views/admin/AdminAuthenticationView';
+import { ApiProviderView } from './views/admin/ApiProviderView';
 import { AdminBusinessProfileView } from './views/admin/AdminBusinessProfileView';
 
 // Client-Only Views
@@ -70,6 +71,7 @@ const ADMIN_TABS = new Set([
   'chatbot',
   'hr-payroll',
   'secure-data',
+  'api-provider',
   'leaves',
   'parcel-loads',
   'bookings',
@@ -94,6 +96,7 @@ const CLIENT_TABS = new Set([
   'chatbot',
   'hr-payroll',
   'secure-data',
+  'api-provider',
   'leaves',
   'parcel-loads',
   'bookings',
@@ -140,6 +143,7 @@ const AdminDashboardApp: React.FC = () => {
       {(currentTab === 'campaigns' || currentTab === 'marketing') && <CampaignsView initialCategory="MARKETING" onNavigate={setCurrentTab} />}
       {currentTab === 'utility' && <CampaignsView initialCategory="UTILITY" onNavigate={setCurrentTab} />}
       {currentTab === 'authentication' && <AdminAuthenticationView />}
+      {currentTab === 'api-provider' && <ApiProviderView />}
       {currentTab === 'service' && <CampaignsView initialCategory="SERVICE" onNavigate={setCurrentTab} />}
       {currentTab === 'ecommerce' && <EcommerceView />}
       {currentTab === 'delivery-logs' && <MessageHistoryView />}

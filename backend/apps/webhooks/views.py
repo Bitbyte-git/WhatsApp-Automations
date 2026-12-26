@@ -162,6 +162,114 @@ class MetaWhatsAppWebhookView(views.APIView):
                 if phone_number_id:
                     account = WhatsAppAccount.objects.filter(phone_number_id=phone_number_id).select_related('client').first()
 
+                # Coexistence: Handle smb_message_echoes, smb_app_state_sync, and history
+                if field == 'smb_message_echoes' and account:
+                    for echo in value.get('message_echoes', []):
+                        msg_id = echo.get('id')
+                        to_phone = echo.get('to')
+                        if not msg_id or not to_phone:
+                            continue
+                        event_id = f"echo_{msg_id}"
+                        if WebhookEvent.objects.filter(event_id=event_id).exists():
+                            continue
+                        WebhookEvent.objects.create(
+                            event_id=event_id,
+                            event_type='smb_message_echoes',
+                            whatsapp_account=account,
+                            payload=echo,
+                            status='PROCESSED',
+                            processed_at=timezone.now(),
+                        )
+                        contact, _ = Contact.objects.get_or_create(
+                            client=account.client,
+                            phone_number=to_phone,
+                            defaults={'name': to_phone},
+                        )
+                        conv, _ = Conversation.objects.get_or_create(
+                            client=account.client,
+                            contact=contact,
+                            whatsapp_account=account,
+                        )
+                        msg_type = echo.get('type', 'text')
+                        body_text = (echo.get('text') or {}).get('body', '') if msg_type == 'text' else f"[{msg_type.upper()}]"
+                        Message.objects.get_or_create(
+                            wamid=msg_id,
+                            defaults={
+                                'conversation': conv,
+                                'direction': 'OUTBOUND',
+                                'message_type': msg_type,
+                                'content': body_text,
+                                'status': 'SENT',
+                            },
+                        )
+                        conv.last_message_at = timezone.now()
+                        conv.save(update_fields=['last_message_at'])
+                    continue
+
+                if field == 'smb_app_state_sync' and account:
+                    for item in value.get('state_sync', []):
+                        c_info = item.get('contact') or {}
+                        c_phone = c_info.get('phone_number')
+                        c_name = c_info.get('full_name') or c_info.get('first_name') or c_phone
+                        if c_phone and item.get('action') in ('add', 'edit'):
+                            Contact.objects.update_or_create(
+                                client=account.client,
+                                phone_number=c_phone,
+                                defaults={'name': c_name},
+                            )
+                    WebhookEvent.objects.create(
+                        event_id=f"state_sync_{phone_number_id}_{int(timezone.now().timestamp() * 1000)}",
+                        event_type='smb_app_state_sync',
+                        whatsapp_account=account,
+                        payload=value,
+                        status='PROCESSED',
+                        processed_at=timezone.now(),
+                    )
+                    continue
+
+                if field == 'history' and account:
+                    for hist_block in value.get('history', []):
+                        for thread in hist_block.get('threads', []):
+                            t_phone = thread.get('id')
+                            if not t_phone:
+                                continue
+                            contact, _ = Contact.objects.get_or_create(
+                                client=account.client,
+                                phone_number=t_phone,
+                                defaults={'name': t_phone},
+                            )
+                            conv, _ = Conversation.objects.get_or_create(
+                                client=account.client,
+                                contact=contact,
+                                whatsapp_account=account,
+                            )
+                            for h_msg in thread.get('messages', []):
+                                h_id = h_msg.get('id')
+                                if not h_id:
+                                    continue
+                                h_type = h_msg.get('type', 'text')
+                                h_text = (h_msg.get('text') or {}).get('body', '') if h_type == 'text' else f"[{h_type.upper()}]"
+                                h_dir = 'OUTBOUND' if h_msg.get('from') == account.phone_number else 'INBOUND'
+                                Message.objects.get_or_create(
+                                    wamid=h_id,
+                                    defaults={
+                                        'conversation': conv,
+                                        'direction': h_dir,
+                                        'message_type': h_type,
+                                        'content': h_text,
+                                        'status': 'DELIVERED',
+                                    },
+                                )
+                    WebhookEvent.objects.create(
+                        event_id=f"history_{phone_number_id}_{int(timezone.now().timestamp() * 1000)}",
+                        event_type='history',
+                        whatsapp_account=account,
+                        payload={'threads_count': len(value.get('history', []))},
+                        status='PROCESSED',
+                        processed_at=timezone.now(),
+                    )
+                    continue
+
                 # Process Status Updates (delivered, read, failed)
                 statuses = value.get('statuses', [])
                 for st in statuses:
@@ -231,6 +339,33 @@ class MetaWhatsAppWebhookView(views.APIView):
                                 else:
                                     cr.error_message = f"Meta Error {err_code}: {err_msg}"
                                 cr.save(update_fields=['status', 'error_message'])
+
+                                # Auto-refund client wallet if this wamid was debited at dispatch time
+                                if camp.client and wamid:
+                                    from apps.billing.models import Wallet, WalletTransaction
+                                    from django.db import transaction as db_tx
+                                    debit_tx = WalletTransaction.objects.filter(
+                                        client=camp.client,
+                                        reference_id=wamid,
+                                        transaction_type='DEBIT',
+                                    ).first()
+                                    refund_ref = f"REFUND_{wamid}"
+                                    if debit_tx and not WalletTransaction.objects.filter(reference_id=refund_ref).exists():
+                                        with db_tx.atomic():
+                                            w_obj, _ = Wallet.objects.select_for_update().get_or_create(client=camp.client)
+                                            w_obj.balance = w_obj.balance + debit_tx.amount
+                                            w_obj.save(update_fields=['balance'])
+                                            WalletTransaction.objects.create(
+                                                wallet=w_obj,
+                                                client=camp.client,
+                                                transaction_type='CREDIT',
+                                                amount=debit_tx.amount,
+                                                balance_after=w_obj.balance,
+                                                category=debit_tx.category,
+                                                description=f"Auto-refund for failed message ({err_code or 'FAILED'})",
+                                                reference_id=refund_ref,
+                                                status='SUCCESS',
+                                            )
                                 camp.failed_count = (camp.failed_count or 0) + 1
                                 if camp.sent_count > 0:
                                     camp.sent_count -= 1

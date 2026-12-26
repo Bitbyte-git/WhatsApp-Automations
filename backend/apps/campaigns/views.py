@@ -49,7 +49,12 @@ class CampaignViewSet(viewsets.ModelViewSet):
             if client_id:
                 qs = Campaign.objects.filter(client_id=client_id)
             else:
-                qs = Campaign.objects.all()
+                from apps.clients.models import Client
+                admin_client = (
+                    (user.client if hasattr(user, 'client') and user.client else None)
+                    or Client.objects.filter(name__icontains='bit byte').first()
+                )
+                qs = Campaign.objects.filter(client=admin_client) if admin_client else Campaign.objects.filter(client__isnull=True)
         elif user.client:
             qs = Campaign.objects.filter(client=user.client)
 

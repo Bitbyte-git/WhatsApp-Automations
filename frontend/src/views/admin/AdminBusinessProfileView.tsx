@@ -109,7 +109,7 @@ Scalable technology engineered to grow your business.`;
         }
         if (p.about && p.about.trim()) setAbout(p.about);
         if (p.description && p.description.trim()) setDescription(p.description);
-        if (p.vertical && p.vertical.trim()) setVertical(p.vertical);
+        if (p.vertical && p.vertical.trim() && p.vertical.trim().toUpperCase() !== 'UNDEFINED') setVertical(p.vertical);
         if (p.address && p.address.trim()) setAddress(p.address);
         if (p.email && p.email.trim()) setEmail(p.email);
         if (Array.isArray(p.websites) && p.websites.length > 0) {
@@ -138,7 +138,7 @@ Scalable technology engineered to grow your business.`;
         if (parsed.businessName) setBusinessName(parsed.businessName);
         if (parsed.about) setAbout(parsed.about);
         if (parsed.description) setDescription(parsed.description);
-        if (parsed.vertical) setVertical(parsed.vertical);
+        if (parsed.vertical && parsed.vertical !== 'UNDEFINED') setVertical(parsed.vertical);
         if (parsed.customCategory) setCustomCategory(parsed.customCategory);
         if (parsed.address) setAddress(parsed.address);
         if (parsed.email) setEmail(parsed.email);

@@ -236,8 +236,8 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
         override_default_response_type: true,
         extras: {
           setup: {},
-          featureType: '',
-          sessionInfoVersion: 2,
+          featureType: 'whatsapp_business_app_onboarding',
+          sessionInfoVersion: 3,
         },
       }
     );
@@ -824,7 +824,7 @@ export const ConnectWhatsAppModal: React.FC<ConnectWhatsAppModalProps> = ({
                     )}
                   </button>
 
-                  {(user?.role === 'SUPERADMIN' || user?.email === 'meta-reviewer@whatsappaiagent.in') && metaConfig?.embedded_signup_ready && (
+                  {metaConfig?.embedded_signup_ready && (
                     <div className="pt-2 border-t border-slate-100 text-center">
                       <button
                         type="button"

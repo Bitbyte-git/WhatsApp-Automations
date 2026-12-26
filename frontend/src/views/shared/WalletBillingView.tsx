@@ -68,7 +68,8 @@ export const WalletBillingView: React.FC = () => {
       } else {
         const list = walletRes?.wallets || [];
         setAllWallets(list);
-        setWallet(list[0] || null);
+        const adminWallet = list.find((w: any) => String(w.client_name || '').toLowerCase().includes('bit byte')) || list[0] || null;
+        setWallet(adminWallet);
         setProfitSummary(walletRes?.profit_summary || null);
         if (walletRes?.default_rates) {
           setDefaultRates({
@@ -78,8 +79,8 @@ export const WalletBillingView: React.FC = () => {
             AUTHENTICATION: parseFloat(walletRes.default_rates.AUTHENTICATION || '0.25').toFixed(2),
           });
         }
-        if (list.length > 0 && !selectedClientId) {
-          setSelectedClientId(String(list[0].client));
+        if (adminWallet && !selectedClientId) {
+          setSelectedClientId(String(adminWallet.client));
         }
       }
 
