@@ -693,9 +693,9 @@ class MessageTemplateViewSet(viewsets.ModelViewSet):
                 if not existing.whatsapp_account and account:
                     existing.whatsapp_account = account
                 existing.save()
-            elif user.is_superadmin:
-                # Only Superadmin can import templates created on Meta outside our app.
-                # Clients only see & sync templates they created themselves.
+            # Do NOT auto-import templates created by other tenants on a shared WABA.
+            # Only sync status/components for templates already owned by this client.
+            if False:
                 target_client = account.client if account else _get_admin_client(user)
                 if target_client:
                     MessageTemplate.objects.create(

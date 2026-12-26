@@ -248,7 +248,7 @@ export const OverviewView: React.FC<{ onNavigate: (tab: string) => void }> = ({ 
               <span className="h-2 w-2 rounded-full bg-[#16A765]" /> ADMIN WORKSPACE
             </span>
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#17211D] sm:text-3xl">
-              Welcome back{user?.full_name ? `, ${user.full_name}` : ''}
+              Welcome back, BitByte Admin
             </h1>
             <p className="mt-2 max-w-lg text-sm leading-relaxed text-[#62756B]">
               Your WhatsApp operations at a glance. Manage clients, monitor messages, and keep conversations moving.
