@@ -13,12 +13,13 @@ class ClientSimpleSerializer(serializers.ModelSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     client_details = ClientSimpleSerializer(source='client', read_only=True)
+    client_name = serializers.CharField(source='client.name', read_only=True, default='')
 
     class Meta:
         model = User
         fields = [
             'id', 'email', 'full_name', 'phone_number',
-            'role', 'client', 'client_details', 'is_active',
+            'role', 'client', 'client_name', 'client_details', 'is_active',
             'date_joined', 'updated_at'
         ]
         read_only_fields = ['id', 'date_joined', 'updated_at']
