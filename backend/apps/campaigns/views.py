@@ -569,7 +569,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                     or MarketingImage.objects.order_by('-created_at').first()
                 )
                 if fallback_img:
-                    header_media_url = fallback_img.webp_url or fallback_img.cloudinary_url
+                    header_media_url = fallback_img.cloudinary_url or fallback_img.webp_url
 
             campaign_name = f"{template.name if template else service_name} - {timezone.now().strftime('%d %b %H:%M')}"
             campaign = Campaign.objects.create(

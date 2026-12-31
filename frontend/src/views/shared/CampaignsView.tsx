@@ -576,7 +576,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
 
     const selectedImg = marketingImages.find((img: any) => img.id === selectedImageId)
       || (marketingImages.length > 0 ? marketingImages[0] : null);
-    const effectiveHeaderImage = headerMediaUrl.trim() || selectedImg?.webp_url || selectedImg?.cloudinary_url || '';
+    const effectiveHeaderImage = headerMediaUrl.trim() || selectedImg?.cloudinary_url || selectedImg?.webp_url || '';
 
     if (selectedTemplate?.header_type === 'IMAGE' && !effectiveHeaderImage) {
       setAlertError('This Meta template requires a Header Image. Please upload or select an image below before sending.');
@@ -1326,9 +1326,15 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                       </div>
                     ) : (
                       <img
-                        src={img.webp_url || img.cloudinary_url}
+                        src={img.cloudinary_url || img.webp_url}
                         alt={img.name}
                         className="w-full h-24 object-cover"
+                        onError={(e) => {
+                          const el = e.currentTarget;
+                          if (img.webp_url && el.src !== img.webp_url) {
+                            el.src = img.webp_url;
+                          }
+                        }}
                       />
                     )}
                     {/* Overlay on hover */}
@@ -1337,7 +1343,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                         type="button"
                         title="Preview"
                         className="p-1.5 bg-white/90 rounded-lg"
-                        onClick={(e) => { e.stopPropagation(); setPreviewImageUrl(img.webp_url || img.cloudinary_url); }}
+                        onClick={(e) => { e.stopPropagation(); setPreviewImageUrl(img.cloudinary_url || img.webp_url); }}
                       >
                         <Eye className="w-3.5 h-3.5 text-slate-700" />
                       </button>
@@ -1347,7 +1353,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                         className="p-1.5 bg-rose-500 hover:bg-rose-600 rounded-lg transition-colors"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setDeleteTarget({ id: img.id, name: img.name, url: img.webp_url || img.cloudinary_url });
+                          setDeleteTarget({ id: img.id, name: img.name, url: img.cloudinary_url || img.webp_url });
                         }}
                       >
                         <Trash2 className="w-3.5 h-3.5 text-white" />
@@ -1841,7 +1847,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                 {/* Message Bubble */}
                 {(() => {
                   const previewImg = marketingImages.find((img: any) => img.id === selectedImageId);
-                  const activeHeaderImg = headerMediaUrl || previewImg?.webp_url || previewImg?.cloudinary_url;
+                  const activeHeaderImg = headerMediaUrl || previewImg?.cloudinary_url || previewImg?.webp_url;
 
                   // Compute live message text with variables filled in
                   let liveBody = '';
@@ -1876,6 +1882,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                           src={activeHeaderImg}
                           alt="Template Header"
                           className="w-full h-36 object-cover rounded-xl"
+                          onError={(e) => {
+                            const el = e.currentTarget;
+                            if (previewImg?.webp_url && el.src !== previewImg.webp_url) {
+                              el.src = previewImg.webp_url;
+                            }
+                          }}
                         />
                       )}
                       {selectedTemplate?.header_type === 'DOCUMENT' && (
@@ -1896,7 +1908,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ initialCategory = 
                           />
                         ) : (
                           <img
-                            src={previewImg.webp_url || previewImg.cloudinary_url}
+                            src={previewImg.cloudinary_url || previewImg.webp_url}
                             alt={previewImg.name}
                             className="w-full h-36 object-cover rounded-xl"
                           />
