@@ -644,8 +644,15 @@ class CampaignViewSet(viewsets.ModelViewSet):
                                     # Meta requires JPEG/PNG for image headers - convert WebP on the fly
                                     active_media_url = header_media_url.replace('f_webp', 'f_jpg')
                                     if param_type == 'image' and active_media_url.lower().endswith('.webp'):
-                                        active_media_url = active_media_url[:-5] + '.jpg'
+                                        if 'res.cloudinary.com/' in active_media_url and '/upload/' in active_media_url and '/upload/f_' not in active_media_url:
+                                            active_media_url = active_media_url.replace('/upload/', '/upload/f_jpg,q_auto:good/', 1)
+                                        else:
+                                            active_media_url = active_media_url[:-5] + '.jpg'
                                     media_param = {'link': active_media_url}
+                                    if param_type == 'image':
+                                        up_img = meta_client.upload_carousel_image(active_media_url)
+                                        if up_img.get('success') and up_img.get('id'):
+                                            media_param = {'id': up_img['id']}
                                     if param_type == 'document':
                                         doc_filename = data.get('document_filename', 'Document.pdf')
                                         media_param['filename'] = doc_filename
