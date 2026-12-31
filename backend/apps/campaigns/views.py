@@ -205,14 +205,6 @@ class CampaignViewSet(viewsets.ModelViewSet):
             if not updated:
                 return Response({'error': 'This campaign has already been launched.'}, status=status.HTTP_400_BAD_REQUEST)
             campaign.status = 'IN_PROGRESS'
-            media_ids = []
-            for card in campaign.ecommerce_cards.all():
-                upload = meta_client.upload_carousel_image(card.image_url)
-                if not upload.get('success'):
-                    Campaign.objects.filter(pk=campaign.pk, status='IN_PROGRESS').update(status='DRAFT')
-                    return Response({'error': upload.get('error', 'Could not upload product image to Meta.')}, status=status.HTTP_400_BAD_REQUEST)
-                media_ids.append(upload['id'])
-            carousel = carousel_components(campaign, media_ids)
         else:
             campaign.status = 'IN_PROGRESS'
             campaign.save(update_fields=['status'])
@@ -227,7 +219,28 @@ class CampaignViewSet(viewsets.ModelViewSet):
             failed = 0
             missing_message_ids = 0
             local_wallet = wallet
+            local_carousel = carousel
             try:
+                if has_ecommerce_cards:
+                    from apps.chatbot.ecommerce import carousel_components
+                    media_ids = []
+                    for card in campaign.ecommerce_cards.all():
+                        upload = meta_client.upload_carousel_image(card.image_url)
+                        if not upload.get('success'):
+                            err_msg = upload.get('error', 'Could not upload product image to Meta.')
+                            now = timezone.now()
+                            for rec in recipients:
+                                rec.status = 'FAILED'
+                                rec.error_message = err_msg
+                                rec.processed_at = now
+                                rec.save(update_fields=['status', 'error_message', 'processed_at'])
+                            campaign.failed_count = len(recipients)
+                            campaign.status = 'FAILED'
+                            campaign.save(update_fields=['failed_count', 'status'])
+                            return 0, len(recipients), 0
+                        media_ids.append(upload['id'])
+                    local_carousel = carousel_components(campaign, media_ids)
+
                 for r in recipients:
                     tpl = campaign.template
                     tpl_body_vars = _re.findall(r'\{\{(\d+)\}\}', tpl.body_text or '')
@@ -243,8 +256,8 @@ class CampaignViewSet(viewsets.ModelViewSet):
                             'type': 'body',
                             'parameters': [{'type': 'text', 'text': v} for v in exec_body_vals]
                         })
-                    if carousel:
-                        exec_components.append(carousel)
+                    if local_carousel:
+                        exec_components.append(local_carousel)
                     res = meta_client.send_template_message(
                         to_phone_number=r.contact.phone_number,
                         template_name=tpl.name,
@@ -281,7 +294,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                         r.processed_at = now
                         r.save(update_fields=['status', 'error_message', 'processed_at'])
                         failed += 1
-                    if len(recipients) > 25:
+                    if len(recipients) > 25 or has_ecommerce_cards:
                         _time.sleep(0.05)
 
                 campaign.sent_count = sent
@@ -292,7 +305,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
             finally:
                 close_old_connections()
 
-        if len(recipients) > 25:
+        if len(recipients) > 25 or has_ecommerce_cards:
             import threading
             threading.Thread(target=_run_send_loop, daemon=True).start()
             return Response({
